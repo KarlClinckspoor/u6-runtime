@@ -112,8 +112,14 @@ long dos_linear(const volatile void *p)
 
 /* ---- far heap ---- */
 
-#define HEAP_HDR 8u
 #define MAX_BLOCKS 512
+
+/* where the far heap starts and the bytes of header before each block's data: DOS_HEAP_START and
+ * 8 unless the game sets its own DOS layout (dosmem_set_heap: The Savage Empire's GAME.EXE takes
+ * its heap whole at the address DOS gives it, 45BB:0004 under the replay build's DOSBox-X, behind
+ * Borland's 4-byte header) */
+static uint32_t heap_start = DOS_HEAP_START;
+static uint32_t heap_hdr = 8u;
 
 typedef struct {
 	uint32_t start, size;   /* linear address of the header, size with header */
@@ -123,6 +129,14 @@ typedef struct {
 static Block blocks[MAX_BLOCKS];   /* in address order, contiguous from DOS_HEAP_START */
 static int nblocks;
 static uint32_t heap_top = DOS_HEAP_START;
+
+void dosmem_set_heap(uint32_t start, unsigned hdr)
+{
+	heap_start = start;
+	heap_hdr = hdr;
+	if (!nblocks)
+		heap_top = heap_start;
+}
 
 static void put32(uint32_t lin, uint32_t v)
 {
@@ -141,7 +155,7 @@ void *dos_farmalloc(unsigned long size)
 		dosmem_init();
 	if (size == 0 || size > DOS_HEAP_END)
 		return 0;
-	need = ((uint32_t)size + HEAP_HDR + 15u) & ~15u;
+	need = ((uint32_t)size + heap_hdr + 15u) & ~15u;
 	/* first fit in the freed blocks */
 	for (i = 0; i < nblocks; i++) {
 		if (blocks[i].used || blocks[i].size < need)
@@ -156,7 +170,7 @@ void *dos_farmalloc(unsigned long size)
 		}
 		blocks[i].used = 1;
 		put32(blocks[i].start, blocks[i].size | 1u);
-		return dos_base + blocks[i].start + HEAP_HDR;
+		return dos_base + blocks[i].start + heap_hdr;
 	}
 	if (need > DOS_HEAP_END - heap_top || nblocks == MAX_BLOCKS)
 		return 0;
@@ -166,7 +180,7 @@ void *dos_farmalloc(unsigned long size)
 	nblocks++;
 	put32(heap_top, need | 1u);
 	heap_top += need;
-	return dos_base + heap_top - need + HEAP_HDR;
+	return dos_base + heap_top - need + heap_hdr;
 }
 
 void dosmem_reset(void)
@@ -177,7 +191,7 @@ void dosmem_reset(void)
 	}
 	memset(dos_base, 0, DOS_ARENA_SIZE + DOS_ARENA_SLACK);
 	nblocks = 0;
-	heap_top = DOS_HEAP_START;
+	heap_top = heap_start;
 }
 
 void dos_farfree(void *p)
@@ -187,7 +201,7 @@ void dos_farfree(void *p)
 
 	if (!p)
 		return;
-	lin = dos_linear(p) - (long)HEAP_HDR;
+	lin = dos_linear(p) - (long)heap_hdr;
 	for (i = 0; i < nblocks; i++)
 		if (blocks[i].used && (long)blocks[i].start == lin)
 			break;
@@ -224,7 +238,7 @@ unsigned long dos_farcore_cap;
 unsigned long dos_farcoreleft(void)
 {
 	uint32_t room = DOS_HEAP_END - heap_top;
-	unsigned long left = room > HEAP_HDR ? room - HEAP_HDR : 0;
+	unsigned long left = room > heap_hdr ? room - heap_hdr : 0;
 
 	return dos_farcore_cap && left > dos_farcore_cap ? dos_farcore_cap : left;
 }
