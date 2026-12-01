@@ -25,6 +25,7 @@ typedef struct RtFlag {
 } RtFlag;
 extern const RtFlag rt_flags[];
 extern const int rt_fix_count, rt_flag_count;
+#define RT_FLAG_MAX 32      /* the bits of enhance_on */
 
 extern uint32_t enhance_on;     /* replay.c's name: the session's flags */
 

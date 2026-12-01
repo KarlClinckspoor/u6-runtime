@@ -187,7 +187,7 @@ static int flag_rows(Row *rows, int n, int kind)
 	rows[n].id = kind == KIND_FIX ? R_ALLFIXES : R_ALLENH;
 	n++;
 	for (i = 0; fixes_info(i, &name, &cr, &about) >= 0; i++) {
-		static char help[FLAG_COUNT][160];
+		static char help[RT_FLAG_MAX][160];
 		int on = (saved >> i) & 1u, now = (enhance_on >> i) & 1u;
 		if (fixes_info(i, 0, 0, 0) != kind)
 			continue;
@@ -305,7 +305,7 @@ static void change(Row *r, int dir)
 		break;
 	}
 	default:
-		if (r->id >= R_FLAG0 && r->id < R_FLAG0 + FLAG_COUNT) {
+		if (r->id >= R_FLAG0 && r->id < R_FLAG0 + rt_flag_count) {
 			int i = r->id - R_FLAG0;
 			save_flags(saved_flags() ^ (1u << i), fixes_info(i, 0, 0, 0));
 			break;
