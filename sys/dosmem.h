@@ -35,6 +35,10 @@ void dosmem_init(void);
 /* A new DOS program starts (an exec: U.EXE runs GAME.EXE, GAME.EXE runs END.EXE): DOS frees the
  * old program's memory, so the arena is zeroed and the far heap is empty again. */
 void dosmem_reset(void);
+/* The game's own DOS layout for the far heap: where it starts (a linear address, paragraph
+ * aligned) and the bytes of header before each block's data (Borland's far heap: 4). Defaults:
+ * DOS_HEAP_START and 8. Set before the first farmalloc; dosmem_reset keeps it. */
+void dosmem_set_heap(uint32_t start, unsigned hdr);
 void *dos_mk_fp(uint16_t seg, uint16_t off);
 uint16_t dos_fp_seg(const volatile void *p);
 uint16_t dos_fp_off(const volatile void *p);
