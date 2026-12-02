@@ -12,9 +12,16 @@
 #   rt            an OBJECT library: the DOS arena and file system, Borland's library, the
 #                 fixes' parsing, the settings and the settings screen, the SDL2 backend, the
 #                 OPL emulator
+#   RT_WOU_DIR    wou/, the Worlds of Ultima layer (Savage Empire and Martian Dreams only)
+#   RT_WOU_C      its sources, which a game that uses it compiles into its executable with its own
+#                 include path (wou/ itself, and the folder of its graphics driver's mcga.h and
+#                 vgadac.h): the OSI rewrites, the timer, keyboard, mouse, DOS calls and exec,
+#                 STRAX.DRV's AdLib entry, the library's EMS, PIT, file and LZW routines, --video
 # The game provides `rt_game` (include/rtgame.h) and the fixes' table (sys/rtfixes.h).
 set(RT_DIR ${CMAKE_CURRENT_LIST_DIR})
 set(RT_INCLUDE ${RT_DIR}/include)
+set(RT_WOU_DIR ${RT_DIR}/wou)
+file(GLOB RT_WOU_C ${RT_WOU_DIR}/*.c)
 
 if(NOT SDL2_TARGET)
 	message(FATAL_ERROR "runtime.cmake: set SDL2_TARGET (find SDL2) before including it")

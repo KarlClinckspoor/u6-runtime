@@ -18,6 +18,7 @@ one fork per game, as Origin did with the engine itself.
 | `ui/` | The settings file and the settings screen drawn over the game (F11). |
 | `platform/` | The platform layer (`plat.h`), its SDL2 backend, host file helpers. |
 | `third_party/` | Nuked OPL3, the AdLib emulator. |
+| `wou/` | The Worlds of Ultima layer, for The Savage Empire and Martian Dreams only (both link the same library and STRAX.DRV): the OSI rewrites (`osi.c`, `kbd.c`, `mouse.c`, `rand.c`, `timer.c`), the DOS calls and the exec handler (`dosint.c`), STRAX.DRV's AdLib entry (`strax.c`), the library's EMS, PIT, file, far pointer and LZW routines, and `--video` (`video.c`). Moved from Savage Empire's `port/sys` and `port/lib`; DGROUP offsets in their comments are Savage Empire's. Ultima VI's port has its own versions and does not compile these. |
 
 ## What each game provides
 
@@ -25,6 +26,11 @@ one fork per game, as Origin did with the engine itself.
 - The fixes' table `rt_flags`, `rt_fix_count`, `rt_flag_count` (`sys/rtfixes.h`).
 - `gamecompat.h` in its include directory: its own declarations for compat.h (drivers' entries).
 - The session functions the settings screen calls (`ui/overlay.h`).
+- For `wou/`: its graphics driver's `mcga.h` and `vgadac.h` on the include path (the mouse calls the
+  driver's entries `GRDRV_0C`, `GRDRV_0F`, `GRDRV_30`), the replay hooks `rp_value`, `rp_key`,
+  `rp_mouse` with Savage Empire's numbers (`RV_MOUSE_RESET` 12, `RV_MOUSE_NBTN` 13), and the
+  game's `SoundFlag`. Environment variables are the game's name in capitals plus a suffix
+  (`wou_getenv`: `SE_FFMPEG`, `MD_FFMPEG`).
 
 ## Building
 
@@ -32,6 +38,9 @@ From the game's `CMakeLists.txt`, after finding SDL2:
 
     include(${CMAKE_CURRENT_SOURCE_DIR}/../runtime/runtime.cmake)
     add_executable(game ... $<TARGET_OBJECTS:rt>)
+
+A Worlds of Ultima game adds `${RT_WOU_C}` to its executable's sources and `${RT_WOU_DIR}` to its
+include path.
 
 ## The rule
 
@@ -41,7 +50,7 @@ accepted. A change must keep every game's goldens identical.
 
 ## Not here yet
 
-Still in Ultima VI's port, to move once Savage Empire shows what is shared: the session and
+Still in the games' ports: the session and
 recording glue (`session.c`), the OSI rewrites, the timer, keyboard and mouse, the graphics and
 music drivers, the generators (`gen_bss.py`, `gen_block.py`, `gen_dgroup.py`) and the proof
 tools (`rp.py`, `u6golden.py`, `segslots.py`).
