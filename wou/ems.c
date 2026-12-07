@@ -234,6 +234,27 @@ uint32_t ems_mapped_dword(void)
 	return (uint32_t)emsMappedSeg << 16 | emsMappedOff;
 }
 
+/* the C that writes DOS's EMS pointers out (Martian Dreams' LIB/emsmerge.c and LIB/MEMORY.C):
+ * EMS_virtualPtr(seg, off) is the pointer seg:off as the routines take it (a virtual one from
+ * segment C000h, else the arena's; 0:0 NULL), EMS_mappedPtr() emsMapped's, EMS_split(p) its
+ * segment and offset back */
+void *EMS_virtualPtr(uint16_t seg, uint16_t off)
+{
+	if ((seg & 0xC000) == 0xC000)
+		return ems_vptr(seg, off);
+	return seg || off ? dos_mk_fp(seg, off) : 0;
+}
+
+void *EMS_mappedPtr(void)
+{
+	return EMS_virtualPtr(emsMappedSeg, emsMappedOff);
+}
+
+void EMS_split(void *p, uint16_t *seg, uint16_t *off)
+{
+	split(p, seg, off);
+}
+
 /* ---- EMSMAP.ASM ---- */
 
 /* EMS_map(seg:off) as the assembly does it, on the pair: the frame's pair, or 0:0 */
@@ -458,6 +479,10 @@ static int next_block(struct ems_walk *w)
 	return w->si != 0;              /* ADD SI,4's ZF */
 }
 
+/* the games' EMSALLOC.ASM differ in one place (below): 0 Savage Empire's, 1 Martian Dreams' (its
+ * port/sys/portmain.c sets it) */
+int wou_ems_alloc_follows;
+
 void *EMS_alloc(int32_t size32)
 {
 	uint16_t size, saved_off, saved_seg, need_lo, need_hi, acc_lo, acc_hi, cand_off, cand_seg, bx;
@@ -544,6 +569,12 @@ fits:
 		w.dx = 0;
 		if (!next_block(&w))
 			return 0;
+		if (wou_ems_alloc_follows) {
+			/* Martian Dreams' EMSALLOC.ASM: the pointer returned is the block on the next page
+			 * ([BP-08] = [BP-04]); Savage Empire's returns the cut block's */
+			cand_off = w.voff;
+			cand_seg = w.vseg;
+		}
 		bx = size;
 		w.si = (uint16_t)(w.si - 4);
 	}
@@ -635,4 +666,39 @@ uint32_t EMS_totalFree(void)
 uint32_t EMS_largestFree(void)
 {
 	return walk_free(1);
+}
+
+/* ---- Martian Dreams' library: EMSNEXT.ASM (Savage Empire's has none) ----
+ *
+ * EMS_next(p): the block after block p (p past its 4-byte header): p's offset plus its length (the
+ * in-use bit cleared) and the next header, offset bits 14-15 carried into the page; 0 past the
+ * heap's last page. LIB/emsmerge.c walks the heap with it. */
+void *EMS_next(void *p)
+{
+	uint16_t seg, off, rs, ro, ax, dx, bh;
+	uint32_t t;
+
+	split(p, &seg, &off);
+	if ((seg & 0xC000) == 0xC000)
+		ems_map_pair(seg, off, &rs, &ro);
+	else {
+		rs = seg;                       /* EMS_map gives any other pointer back as it is */
+		ro = off;
+	}
+	ax = rd(rs, (uint16_t)(ro - 4));
+	dx = rd(rs, (uint16_t)(ro - 2));
+	ax &= 0xFFFE;
+	t = (uint32_t)ax + 4;
+	ax = (uint16_t)t;
+	dx = (uint16_t)(dx + (t >> 16));
+	t = (uint32_t)ax + off;
+	ax = (uint16_t)t;
+	dx = (uint16_t)(dx + (t >> 16));
+	bh = (uint16_t)(ax >> 8);
+	ax &= 0x3FFF;
+	dx = (uint16_t)((dx << 2) | ((bh >> 6) & 3));
+	dx = (uint16_t)(dx + seg);
+	if ((uint16_t)(dx & 0x3FFF) >= emsHeapPages)
+		return 0;
+	return ems_vptr(dx, ax);
 }

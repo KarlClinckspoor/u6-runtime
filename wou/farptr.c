@@ -25,8 +25,18 @@ void *LinearToPtr(int32_t linear)
 	return dos_mk_fp((uint16_t)(l >> 4), (uint16_t)(l & 15));
 }
 
+int EMS_isVirtual(void *p);
+void EMS_split(void *p, uint16_t *seg, uint16_t *off);
+
 int32_t PtrToLinear(void *p)
 {
+	uint16_t seg, off;
+	if (EMS_isVirtual(p)) {
+		/* an EMS virtual pointer (runtime/wou/ems.c): DOS's sum of its segment (C000h + its page)
+		 * and offset, which Martian Dreams' LIB/emsmerge.c compares */
+		EMS_split(p, &seg, &off);
+		return (int32_t)((((uint32_t)seg << 4) + off) & 0xFFFFFFu);
+	}
 	return (int32_t)((((uint32_t)dos_fp_seg(p) << 4) + dos_fp_off(p)) & 0xFFFFFFu);
 }
 

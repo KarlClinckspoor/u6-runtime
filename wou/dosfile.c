@@ -1,4 +1,5 @@
-/* OSIOPEN.ASM, OSIREAD.ASM, OSISEEK.ASM: Savage Empire's library's file routines (pascal in DOS),
+/* OSIOPEN.ASM, OSIREAD.ASM, OSISEEK.ASM: Savage Empire's library's file routines (pascal in DOS;
+ * Martian Dreams' adds OSICREAT.ASM and OSIWRITE.ASM, at the end),
  * in C over the runtime's DOS file system (dosfs.h). On a DOS error each puts the code in
  * osiError and calls osiErrorHandler; if the handler clears osiError the call is retried,
  * otherwise it fails. The game never sets the handler: it stays DOS_defaultHandler, a bare RET, so
@@ -114,6 +115,66 @@ int DOS_read(int handle, int32_t pos, int32_t size, void *buf)
 				return 1;              /* the last chunk, or the end of the file */
 			left -= got;
 			p += got & 0xFFF0u;    /* the segment advanced by got >> 4 paragraphs */
+		}
+		osiError = (int16_t)err;
+		call_handler();
+		if (osiError != 0)
+			return 0;
+	}
+}
+
+/* ---- Martian Dreams' library: OSICREAT.ASM and OSIWRITE.ASM (Savage Empire's has neither) ----
+ *
+ * DOS_create(name): int 21h AH=3Ch, attributes 0; the handle, or -1 on an error.
+ * DOS_write(handle, pos, size, buf): DOS_read's twin: seeks to pos unless pos's high word is FFFFh,
+ * writes size bytes from buf (mapped first if it is an EMS pointer) in chunks of FFF0h bytes, the
+ * segment advanced by FFF0h >> 4 paragraphs each. A chunk written short is an error (code FFFFh).
+ * Returns 1, or 0 on an error. A buffer with segment 0 takes the error path with code 0, as
+ * DOS_read's. GAME.EXE's barge.c writes its debug dump with them. */
+int DOS_create(char *name)
+{
+	int16_t h;
+	int err;
+
+	for (;;) {
+		err = dosfs_create(name, &h);
+		if (!err)
+			return h;
+		osiError = (int16_t)err;
+		call_handler();
+		if (osiError != 0)
+			return -1;
+	}
+}
+
+int DOS_write(int handle, int32_t pos, int32_t size, void *buf)
+{
+	for (;;) {
+		const uint8_t *p;
+		uint32_t left = (uint32_t)size, at;
+		uint16_t done;
+		int err = 0;
+
+		if (dos_fp_seg(buf) == 0) {
+			plat_log("DOS_write: a buffer with segment 0 (DOS retries for ever): the session ends");
+			port_exit(1);
+		}
+		p = (const uint8_t *)EMS_map(buf);
+		if ((uint16_t)((uint32_t)pos >> 16) != 0xFFFF)
+			err = dosfs_seek((int16_t)handle, 0, pos, &at);
+		while (!err && left > 0xFFF0u) {
+			err = dosfs_write((int16_t)handle, p, 0xFFF0u, &done);
+			if (!err && done < 0xFFF0u)
+				err = 0xFFFF;
+			left -= 0xFFF0u;
+			p += 0xFFF0u;
+		}
+		if (!err) {
+			err = dosfs_write((int16_t)handle, p, (uint16_t)left, &done);
+			if (!err && done < (uint16_t)left)
+				err = 0xFFFF;
+			if (!err)
+				return 1;
 		}
 		osiError = (int16_t)err;
 		call_handler();
