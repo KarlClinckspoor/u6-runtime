@@ -52,7 +52,7 @@
  * rate SetTimerRate(60) gives), a few ticks behind the game, so the bursts in which the game's
  * thread runs its ticks (and the audio callback's own 2048-frame bursts) come out evenly spaced.
  * The writes of a tick go to the chip through its write buffer, which spaces them (a key off and
- * a key on of one channel on the same sample would not restart the note: LESSONS_PORT.md 7). */
+ * a key on of one channel on the same sample would not restart the note: LESSONS-PORT.md 7). */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
