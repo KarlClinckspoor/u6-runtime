@@ -14,6 +14,9 @@ typedef struct RtGame {
 	const char *folder_help;     /* the settings screen: help of the Game folder row */
 	const char *start_menu_help; /* the settings screen: help of the Main menu at start row */
 	const char *fixes_doc;       /* where the fixes and enhancements are described (--fixes list) */
+	const char *journey_help;    /* the settings screen: help of the Hero's journey row; 0: the game keeps
+	                              * no such log, and there is no row and no journey= in the settings file */
+	const char *recording_help;  /* the settings screen: help of the Record sessions row; 0: the usual text */
 } RtGame;
 
 extern const RtGame rt_game;

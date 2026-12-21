@@ -36,7 +36,8 @@ static int top;
 
 static const uint8_t *font;
 static int open_now, want_open, tab, row = -1;
-static char rec_names[8][64];
+#define MENU_RECS 10	/* the recordings the Replay tab lists, the newest */
+static char rec_names[MENU_RECS][64];
 static int nrec;
 static int confirm_new;	/* the New game row was chosen once: the next Enter does it */
 
@@ -146,8 +147,8 @@ typedef struct Row {
 
 enum {
 	R_FULLSCREEN, R_SCALE, R_ASPECT, R_INTEGER, R_SOUND, R_VOLUME, R_MUSIC, R_MUSICVOL, R_STARTMENU, R_FOLDER, R_RECORDING,
-	R_ATSTART, R_NEWGAME, R_STATUS, R_SPEED, R_TAKEOVER, R_REC0,
-	R_ALLFIXES = R_REC0 + 8, R_ALLENH, R_FLAG0	/* R_FLAG0 + i: flag i of fixes.h */
+	R_JOURNEY, R_ATSTART, R_NEWGAME, R_STATUS, R_SPEED, R_TAKEOVER, R_REC0,
+	R_ALLFIXES = R_REC0 + MENU_RECS, R_ALLENH, R_FLAG0	/* R_FLAG0 + i: flag i of fixes.h */
 };
 
 /* the flags the settings file chooses (what the next start gets, without --fixes/--enhance) */
@@ -231,7 +232,10 @@ static int build_rows(Row *rows)
 		char tail[20];
 		snprintf(tail, sizeof tail, "%s%s", len > 15 ? ".." : "", len > 15 ? d + len - 13 : d);
 		ROW("Game folder", tail, rt_game.folder_help, 2, R_FOLDER);
-		ROW("Record sessions", settings.recording ? "On" : "Off", "Each session's inputs go to recordings/ in the home folder (newest five kept). Next start.", 0, R_RECORDING);
+		ROW("Record sessions", settings.recording ? "On" : "Off", rt_game.recording_help ? rt_game.recording_help
+			: "Each session's inputs go to recordings/ in the home folder (newest five kept). Next start.", 0, R_RECORDING);
+		if (rt_game.journey_help)
+			ROW("Hero's journey", settings.journey ? "On" : "Off", rt_game.journey_help, 0, R_JOURNEY);
 		ROW("Main menu at start", settings.start_menu ? "On" : "Off", rt_game.start_menu_help, 0, R_STARTMENU);
 		ROW("Show this at start", settings.settings_at_start ? "On" : "Off", "Opens this screen before the game starts.", 0, R_ATSTART);
 		if (session_can_start_new_game())
@@ -249,7 +253,7 @@ static int build_rows(Row *rows)
 			ROW("Replay speed", buf, "How fast the recording plays back.", 0, R_SPEED);
 			ROW("Take over", ">", "Stop the replay here and play on from this moment.", 1, R_TAKEOVER);
 		}
-		nrec = session_recordings(rec_names, 5);
+		nrec = session_recordings(rec_names, MENU_RECS);
 		for (i = 0; i < nrec; i++)
 			ROW("Replay", rec_names[i], "Restarts the port and plays this recording from its saved game.", 1, R_REC0 + i);
 		break;
@@ -279,6 +283,7 @@ static void change(Row *r, int dir)
 	case R_MUSICVOL: settings.music_volume += (dir ? dir : 1) * 10; if (settings.music_volume > 100) settings.music_volume = dir ? 100 : 0; if (settings.music_volume < 0) settings.music_volume = 0; break;
 	case R_STARTMENU: settings.start_menu = !settings.start_menu; break;
 	case R_RECORDING: settings.recording = !settings.recording; break;
+	case R_JOURNEY: settings.journey = !settings.journey; break;
 	case R_ATSTART: settings.settings_at_start = !settings.settings_at_start; break;
 	case R_SPEED:
 		for (i = 0; i < 5 && speeds[i] != session_replay_speed(); i++)

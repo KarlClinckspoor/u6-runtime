@@ -13,6 +13,7 @@ typedef struct Settings {
 	int music_volume;       /* 0..100 */
 	int start_menu;         /* start with U.EXE: the main menu (and the introduction) */
 	int recording;          /* black box: record every session */
+	int journey;            /* log each recorded session's path and keep every recording (rt_game.journey_help) */
 	int settings_at_start;  /* open the overlay before the game starts */
 	char data[1024];        /* the game folder */
 	char fixes[256];        /* the fixes of the original's faults (rtfixes.h): "" none, all, or names */

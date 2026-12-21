@@ -21,6 +21,7 @@ void settings_defaults(void)
 	settings.music_volume = 70;
 	settings.start_menu = 1;
 	settings.recording = 1;
+	settings.journey = 1;
 	settings.settings_at_start = 0;
 }
 
@@ -54,6 +55,7 @@ int settings_load(const char *home)
 		else if (!strcmp(line, "music-volume")) settings.music_volume = clampi(atoi(v), 0, 100);
 		else if (!strcmp(line, "start-menu")) settings.start_menu = atoi(v) != 0;
 		else if (!strcmp(line, "recording")) settings.recording = atoi(v) != 0;
+		else if (!strcmp(line, "journey")) settings.journey = atoi(v) != 0;
 		else if (!strcmp(line, "settings-at-start")) settings.settings_at_start = atoi(v) != 0;
 		else if (!strcmp(line, "data")) snprintf(settings.data, sizeof settings.data, "%s", v);
 		else if (!strcmp(line, "fixes")) snprintf(settings.fixes, sizeof settings.fixes, "%s", v);
@@ -77,6 +79,8 @@ void settings_save(void)
 		settings.scale, settings.fullscreen, settings.aspect, settings.integer_scale, settings.sound,
 		settings.volume, settings.music, settings.music_volume, settings.start_menu, settings.recording,
 		settings.settings_at_start, settings.data);
+	if (rt_game.journey_help)
+		fprintf(f, "journey=%d\n", settings.journey);
 	/* fixes= (port/sys/fixes.h, docs/port/FIXES.md): none unless the player writes it */
 	fprintf(f, "fixes=%s\nenhance=%s\n", settings.fixes, settings.enhance);
 	fclose(f);
