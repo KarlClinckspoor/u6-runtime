@@ -13,8 +13,10 @@
  * (SRC/hookgame.h's RV_MUSIC_MARKER). DOS ran them between any two instructions; nothing the game
  * decides depends on where.
  *
- * TimerDelay(n) waits for n steps of the timer chip (1193182 a second): real time in the port, none
- * in a replay (osi_spin_ns). LoopDelay (a callback the game gives STRAX.DRV, for the time an OPL
+ * TimerDelay(n) waits until the timer chip's count has gone down by n: 2386364 a second, since in
+ * mode 3, which PIT.ASM sets, each of its 1193182 clocks takes 2 off (the games' own waits say so:
+ * 2383 a millisecond). Real time in the port, none in a replay (osi_spin_ns).
+ * LoopDelay (a callback the game gives STRAX.DRV, for the time an OPL
  * register write takes) does nothing: GAME.EXE never calibrates its loop (loopsPerTick stays 1, a
  * delay of t / 256 loops), and the port's OPL emulator needs no wait. */
 #include "osi.h"
@@ -123,7 +125,7 @@ void SetTimerRate(int hz)
 
 void TimerDelay(uint32_t n)
 {
-	osi_spin_ns((uint64_t)n * 1000000000ULL / 1193182ULL);
+	osi_spin_ns((uint64_t)n * 1000000000ULL / (2 * 1193182ULL));
 }
 
 void UnhookVector(int intNo)
