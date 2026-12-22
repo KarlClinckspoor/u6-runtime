@@ -167,6 +167,7 @@ uint32_t osi_ticks(void);
 /* --video's clock (video.c): osi_ticks, plus under replay the time the busy loops would have
  * taken (they take none there) */
 uint32_t osi_video_ticks(void);
+uint32_t osi_video_part(void); /* how far that clock is into its tick, in 1/65536 (timer.c) */
 void osi_video_poll(void);     /* a keyboard poll: --video's clock under replay (timer.c) */
 /* 1 while Exhume's replay.c replays a recording (--replay, --dos-replay): no live input read,
  * the busy loops return at once, the speaker silent. */

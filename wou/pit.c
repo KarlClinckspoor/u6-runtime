@@ -166,6 +166,7 @@ void LoopDelay(uint32_t t)
  * Nothing the game decides on depends on when it runs: the one value of the music it reads,
  * musicMarker, is recorded and replayed */
 int wou_timer_video;
+uint32_t wou_video_phase;       /* wou_timer_phase on that clock (video.c) */
 
 /* the timer chip's divisor (0 stands for 65536) */
 uint32_t wou_timer_divisor(void)
@@ -173,11 +174,30 @@ uint32_t wou_timer_divisor(void)
 	return timerDivisor ? timerDivisor : 65536u;
 }
 
+static int in_int8;             /* int 8's handlers are running */
+
 /* int 8 once, through the chain the programs hooked */
 void wou_timer_int8(void)
 {
+	in_int8 = 1;
 	if (wou_vectors[8])
 		wou_vectors[8]();
+	in_int8 = 0;
+}
+
+/* how far the time is from the last int 8 to the next, in 1/65536: 0 in int 8 itself. For what
+ * the game does between two of them (strax.c: a sound effect's note, whose place would else be
+ * the last interrupt's, up to 1/60 s early). An int 8 that is due but not yet run (the pump
+ * comes late) counts as about to come. */
+uint32_t wou_timer_phase(void)
+{
+	double hz = 1193182.0 / (timerDivisor ? timerDivisor : 65536), p;
+	if (in_int8)
+		return 0;
+	if (wou_timer_video)
+		return wou_video_phase;
+	p = owed + (double)(uint32_t)(plat_ms() - last_ms) * hz / 1000.0;
+	return p >= 65535.0 / 65536.0 ? 65535u : (uint32_t)(p * 65536.0);
 }
 
 /* the platform's pump: int 8 as many times as the timer chip's rate has elapsed since the last
@@ -196,6 +216,6 @@ void wou_timer_pump(void)
 	if (owed > hz)
 		owed = hz;
 	for (n = (int)owed; n > 0; n--)
-		wou_vectors[8]();
+		wou_timer_int8();
 	owed -= (int)owed;
 }

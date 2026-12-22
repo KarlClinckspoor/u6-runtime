@@ -48,9 +48,12 @@
  * The port's threads: the library calls every entry from the game's thread (its timer routines
  * run from wou_timer_pump, runtime/wou/pit.c, at the game's wait and poll points); the audio
  * callback renders. The register writes go through a queue, each with the timer tick it was
- * made in; the audio side plays one tick of them every 1/60 s of sound (1193182 / 19886 Hz, the
- * rate SetTimerRate(60) gives), a few ticks behind the game, so the bursts in which the game's
- * thread runs its ticks (and the audio callback's own 2048-frame bursts) come out evenly spaced.
+ * made in, and how far into it (wou_timer_phase: 0 for the timer routines' own); the audio side
+ * plays one tick of them every 1/60 s of sound (1193182 / 19886 Hz, the rate SetTimerRate(60)
+ * gives), each write at its place in the tick, a few ticks behind the game, so the bursts in
+ * which the game's thread runs its ticks (and the audio callback's own 2048-frame bursts) come
+ * out evenly spaced. Without the place in the tick, notes the game starts itself every 26 ms
+ * (Martian Dreams' MUS_SweepSfx) came 17 and 33 ms apart.
  * The writes of a tick go to the chip through its write buffer, which spaces them (a key off and
  * a key on of one channel on the same sample would not restart the note: LESSONS-PORT.md 7). */
 #include <stdint.h>
@@ -139,8 +142,11 @@ static int chip_rate;
 static int volume = 100;
 static uint8_t opl_regs[256], opl_set[256];     /* what the chip was given: for a reset */
 
+uint32_t wou_timer_phase(void);     /* pit.c */
+
 struct qent {
 	uint32_t tick;
+	uint16_t phase;             /* the place in the tick, in 1/65536 */
 	uint8_t reg, val;
 };
 #define QSIZE 16384
@@ -158,7 +164,8 @@ static uint32_t tick_frac;
 #define TARGET_LAG 8
 #define MAX_LAG    40
 
-static FILE *trace;                 /* STRAX_TRACE (wou_getenv: SE_, MD_): the entries' calls and the writes */
+static FILE *trace;                 /* STRAX_TRACE (wou_getenv: SE_, MD_): the entries' calls
+                                     * and the writes (register, value, place in the tick) */
 
 static void chip_write(uint8_t reg, uint8_t val, int buffered)
 {
@@ -186,7 +193,7 @@ static void opl(unsigned reg, unsigned val)
 	reg &= 0xff;
 	val &= 0xff;
 	if (trace)
-		fprintf(trace, "W %02X %02X\n", reg, val);
+		fprintf(trace, "W %02X %02X %04X\n", reg, val, (unsigned)wou_timer_phase());
 	if (strax_write_hook) {
 		strax_write_hook((int)reg, (int)val);
 		return;
@@ -198,13 +205,14 @@ static void opl(unsigned reg, unsigned val)
 		q_head = (q_head + 1) % QSIZE;
 	}
 	queue[q_tail].tick = gen_tick;
+	queue[q_tail].phase = (uint16_t)wou_timer_phase();
 	queue[q_tail].reg = (uint8_t)reg;
 	queue[q_tail].val = (uint8_t)val;
 	q_tail = (q_tail + 1) % QSIZE;
 	plat_audio_unlock();
 }
 
-/* an audio tick: the writes of the game's ticks up to play_tick */
+/* an audio tick: which of the game's ticks plays now */
 static void audio_tick(void)
 {
 	int32_t lag = (int32_t)(gen_tick - play_tick);
@@ -216,14 +224,24 @@ static void audio_tick(void)
 	} else if (lag >= TARGET_LAG - 3) {
 		play_tick++;
 	}
-	while (q_head != q_tail && (int32_t)(queue[q_head].tick - play_tick) <= 0) {
-		chip_write(queue[q_head].reg, queue[q_head].val, 1);
-		q_head = (q_head + 1) % QSIZE;
-	}
 }
 
 #define PIT_HZ  1193182u
 #define DIVISOR 19886u              /* 1193182 / 60 */
+
+/* the writes due: those of the ticks before play_tick, and play_tick's up to the place in it
+ * the sound has reached (tick_frac) */
+static void play_due(int rate)
+{
+	while (q_head != q_tail) {
+		const struct qent *e = &queue[q_head];
+		int32_t ahead = (int32_t)(e->tick - play_tick);
+		if (ahead > 0 || (ahead == 0 && (uint64_t)e->phase * ((uint32_t)rate * DIVISOR) > (uint64_t)tick_frac << 16))
+			break;
+		chip_write(e->reg, e->val, 1);
+		q_head = (q_head + 1) % QSIZE;
+	}
+}
 
 /* the audio callback (under the audio lock) */
 static void render(int16_t *out, int frames, int rate)
@@ -239,6 +257,8 @@ static void render(int16_t *out, int frames, int rate)
 			tick_frac -= (uint32_t)rate * DIVISOR;
 			audio_tick();
 		}
+		if (play_synced)
+			play_due(rate);
 		OPL3_GenerateResampled(&chip, s);
 		v = out[i] + (int32_t)s[0] * volume / 40;
 		out[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);

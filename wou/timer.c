@@ -225,6 +225,12 @@ uint32_t osi_video_ticks(void)
 	return replaying ? virt_ticks + (uint32_t)(replay_spin_ns / TICK_NS) : osi_ticks();
 }
 
+/* under replay, how far --video's clock is into its tick, in the timer chip's counts (0..65535) */
+uint32_t osi_video_part(void)
+{
+	return replaying ? (uint32_t)((replay_spin_ns % TICK_NS << 16) / TICK_NS) : 0;
+}
+
 /* A keyboard poll under replay (SRC/console.c's key read, before the replay hook): 25 ms of
  * --video's clock. On the map the game waits
  * in no busy loop, only polls the keyboard, so without this a whole walk or fight would pass in

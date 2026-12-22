@@ -8,9 +8,11 @@
  * are the game's screen (plat_video_frame, without the overlay).
  *
  * Sound: while filming, the timer interrupt that plays the music (int 8: the music player and
- * STRAX.DRV's routine) runs from these frames, not the host's clock (runtime/wou/pit.c's
- * wou_timer_video): each frame runs its 1/18.2 s of timer ticks and renders the emulated OPL chip
- * in step with them (strax.c's strax_video_render), into FILE.audio.pcm. At the end ffmpeg puts it
+ * STRAX.DRV's routine) runs from this clock, not the host's (runtime/wou/pit.c's
+ * wou_timer_video): each time it advances, the timer ticks that fall in the step run and the
+ * emulated OPL chip is rendered in step with them (strax.c's strax_video_render), into
+ * FILE.audio.pcm, up to the very time the game has reached: what the game then writes to the
+ * chip itself (a sound effect) sounds at its place, not at a frame's. At the end ffmpeg puts it
  * beside the pictures (FILE.video.mp4) in FILE. Nothing the game decides on depends on it: the
  * game's state and the dumps are the same with or without --video. There is no live sound
  * meanwhile (portmain.c opens no audio device with --video). */
@@ -24,6 +26,7 @@
 #include <string.h>
 
 extern int wou_timer_video;
+extern uint32_t wou_video_phase;
 uint32_t wou_timer_divisor(void);
 void wou_timer_int8(void);
 
@@ -34,7 +37,7 @@ static FILE *pipe_, *audio_;
 static char out_path[1024], video_tmp[1100], audio_tmp[1100];
 static uint32_t last_tick;
 static int started;
-static uint64_t samples_done, ticks_done_pit;   /* audio samples written; PIT counts they cover */
+static uint64_t samples_done, frames_done;      /* audio samples and frames written */
 static uint64_t next_int8_pit;                  /* the PIT count of the next timer interrupt */
 
 #ifdef _WIN32
@@ -81,13 +84,12 @@ int video_open(const char *path)
 	return 0;
 }
 
-/* the sound of one frame (65536 PIT counts): the timer interrupts that fall in it, each at its
- * place among the samples */
-static void write_audio(void)
+/* the sound up to end_pit, in PIT counts since the first frame (65536 a frame): the timer
+ * interrupts that fall in it, each at its place among the samples */
+static void audio_to(uint64_t end_pit)
 {
 	static int16_t buf[4096];
-	uint64_t end_pit = ticks_done_pit + 65536u;
-	uint64_t end_samples = end_pit * AUDIO_RATE / PIT_HZ;
+	uint64_t end_samples = end_pit * AUDIO_RATE / PIT_HZ, d;
 	while (samples_done < end_samples) {
 		uint64_t upto = end_samples, s;
 		int n;
@@ -106,11 +108,12 @@ static void write_audio(void)
 		fwrite(buf, sizeof buf[0], (size_t)n, audio_);
 		samples_done += (uint64_t)n;
 	}
-	while (next_int8_pit < end_pit) {             /* those at the frame's very end */
+	while (next_int8_pit < end_pit) {             /* those at the very end */
 		wou_timer_int8();
 		next_int8_pit += wou_timer_divisor();
 	}
-	ticks_done_pit = end_pit;
+	d = next_int8_pit - end_pit;
+	wou_video_phase = d < wou_timer_divisor() ? 65535u - (uint32_t)(d * 65535u / wou_timer_divisor()) : 0;
 }
 
 static void write_frame(void)
@@ -126,17 +129,17 @@ static void write_frame(void)
 		rgb[i * 3 + 2] = (uint8_t)(c[2] << 2 | c[2] >> 4);
 	}
 	fwrite(rgb, 1, sizeof rgb, pipe_);
-	write_audio();
+	audio_to(frames_done++ << 16);          /* a frame shows from its own time on */
 }
 
-static void frames_to(uint32_t now)
+/* the clock is at tick now, and part (of 65536) into it */
+static void clock_to(uint32_t now, uint32_t part)
 {
 	uint32_t n;
 	if (!started) {
 		started = 1;
 		last_tick = now;
 		write_frame();
-		return;
 	}
 	/* a frame for each tick since the last one (the screen as it is now: between pumps the
 	 * game drew nothing the player could see either); a jump of over a minute (a clock set
@@ -147,6 +150,7 @@ static void frames_to(uint32_t now)
 	while (n--)
 		write_frame();
 	last_tick = now;
+	audio_to(((frames_done - 1) << 16) + part);
 }
 
 int video_recording(void)
@@ -158,7 +162,7 @@ int video_recording(void)
 void video_pump(void)
 {
 	if (pipe_ && !osi_replaying())
-		frames_to(osi_ticks());
+		clock_to(osi_ticks(), 0);
 }
 
 /* a replay: its clock (osi_video_ticks: the virtual ticks of OSI_delay's waits and the time the
@@ -167,7 +171,7 @@ void video_pump(void)
 void video_tick(void)
 {
 	if (pipe_)
-		frames_to(osi_video_ticks());
+		clock_to(osi_video_ticks(), osi_video_part());
 }
 
 void video_close(void)
@@ -175,6 +179,10 @@ void video_close(void)
 	char cmd[4000];
 	if (!pipe_)
 		return;
+	/* the last frame's sound, without the interrupts: the game may have ended its music */
+	if (next_int8_pit < frames_done << 16)
+		next_int8_pit = frames_done << 16;
+	audio_to(frames_done << 16);
 	pclose(pipe_);
 	fclose(audio_);
 	pipe_ = 0;
