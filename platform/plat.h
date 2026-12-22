@@ -101,8 +101,12 @@ void plat_set_mouse(int16_t x, int16_t y, uint16_t buttons);
 
 /* ---- Sound: the PC speaker ---- */
 
-/* Square wave at hz from now on; 0 silences it. Timed by the host's audio clock. */
+/* Square wave at hz from now on; 0 silences it. */
 void plat_speaker(uint32_t hz);
+/* The timer's channel 2 as the game programs it: from ns on (plat_ms's clock, in ns; it may
+ * be a little ahead) its divisor (0 = 65536) and the speaker's gate. Every change is heard,
+ * however short: they are played back at their times, about a buffer (50 ms) later. */
+void plat_speaker_pit(uint64_t ns, uint16_t divisor, int gate);
 
 /* Music: fn adds frames mono samples at rate Hz into out; it runs in the audio thread
  * (none without audio). The game's thread changes what it plays under plat_audio_lock. */

@@ -35,6 +35,7 @@ add_library(rt OBJECT
 	${RT_DIR}/ui/settings.c
 	${RT_DIR}/ui/overlay.c
 	${RT_DIR}/platform/hostfs.c
+	${RT_DIR}/platform/speaker.c
 	${RT_DIR}/platform/sdl2/plat_sdl2.c
 	${RT_DIR}/third_party/nuked-opl3/opl3.c)
 target_include_directories(rt PRIVATE ${RT_DIR} ${RT_DIR}/platform)

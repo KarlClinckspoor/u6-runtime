@@ -2,8 +2,9 @@
  * The only file that includes SDL. The game runs on the main thread and calls plat_pump()
  * from every wait; this file turns SDL's events into BIOS keys and mouse state, presents
  * the 320x200 frame scaled (integer multiples and 4:3 by default), and plays the PC
- * speaker as a square wave from the audio callback. */
+ * speaker (../speaker.c) and the music from the audio callback. */
 #include "../plat.h"
+#include "../speaker.h"
 #include "../../include/rtgame.h"
 
 #include <SDL.h>
@@ -47,8 +48,6 @@ static uint32_t latched_until[3];
 
 /* speaker */
 static SDL_AudioDeviceID audio_dev;
-static volatile uint32_t speaker_hz;
-static double speaker_phase;
 static int audio_rate = 44100;
 static plat_music_fn music_fn;
 
@@ -98,25 +97,25 @@ int plat_quit_requested(void) { return quit_requested; }
 static void audio_cb(void *ud, Uint8 *stream, int len)
 {
 	int16_t *out = (int16_t *)stream;
-	int n = len / 2, i;
-	uint32_t hz = speaker_hz;
-	int amp = cfg.volume * 60;	/* 0..6000 */
+	int n = len / 2;
 	(void)ud;
-	for (i = 0; i < n; i++) {
-		if (hz == 0 || hz > 20000) {
-			out[i] = 0;
-			continue;
-		}
-		speaker_phase += (double)hz / audio_rate;
-		if (speaker_phase >= 1.0)
-			speaker_phase -= (int)speaker_phase;
-		out[i] = (int16_t)(speaker_phase < 0.5 ? amp : -amp);
-	}
+	/* (the volume: 0..6000) */
+	speaker_render(out, n, audio_rate, (uint64_t)SDL_GetTicks() * 1000000u, cfg.volume * 60);
 	if (music_fn)
 		music_fn(out, n, audio_rate);
 }
 
-void plat_speaker(uint32_t hz) { speaker_hz = hz; }
+void plat_speaker_pit(uint64_t ns, uint16_t divisor, int gate)
+{
+	if (audio_dev)	/* the callback's clock counts the pauses, plat_ms does not */
+		speaker_event(ns + (uint64_t)(plat_real_ms() - plat_ms()) * 1000000u, divisor, gate);
+}
+
+void plat_speaker(uint32_t hz)
+{
+	uint32_t d = hz ? 1193182u / hz : 0;
+	plat_speaker_pit((uint64_t)plat_ms() * 1000000u, (uint16_t)(d > 0xFFFF ? 0xFFFF : d ? d : 1), hz != 0);
+}
 
 void plat_set_music(plat_music_fn fn)
 {

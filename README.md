@@ -16,7 +16,7 @@ one fork per game, as Origin did with the engine itself.
 | `include/` | `compat.h`, force-included into every game source compiled for the host (far pointers on the DOS arena, Borland's library names, packed structs), and stand-ins for Borland's `dos.h`, `io.h`, `process.h`, `alloc.h`. `compat.h` includes the game's own `gamecompat.h`. `rtgame.h`: what the runtime asks of the game. |
 | `sys/` | The DOS memory arena (`dosmem`), the DOS file system over the host's (`dosfs`), Borland's `rand` and `stricmp` (`borland.c`), the parsing and recording of the port-only fixes (`rtfixes`). |
 | `ui/` | The settings file and the settings screen drawn over the game (F11). |
-| `platform/` | The platform layer (`plat.h`), its SDL2 backend, host file helpers. |
+| `platform/` | The platform layer (`plat.h`), its SDL2 backend, the PC speaker as samples (`speaker.c`), host file helpers. |
 | `third_party/` | Nuked OPL3, the AdLib emulator. |
 | `wou/` | The Worlds of Ultima layer, for The Savage Empire and Martian Dreams only (both link the same library and STRAX.DRV): the OSI rewrites (`osi.c`, `kbd.c`, `mouse.c`, `rand.c`, `timer.c`), the DOS calls and the exec handler (`dosint.c`), STRAX.DRV's AdLib entry (`strax.c`), the library's EMS, PIT, file, far pointer and LZW routines, and `--video` (`video.c`). Moved from Savage Empire's `port/sys` and `port/lib`; DGROUP offsets in their comments are Savage Empire's. Ultima VI's port has its own versions and does not compile these. |
 
