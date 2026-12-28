@@ -1,6 +1,7 @@
 /* replaces nothing: the port's settings file (settings.h). */
 #include "settings.h"
 #include "../include/rtgame.h"
+#include "../sys/rtfixes.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +27,25 @@ void settings_defaults(void)
 }
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+/* Until 2026-12-28 the lists held 255 characters, and a longer one was written cut short, often
+ * in the middle of a name, which stopped the game at every later start. A list of just that
+ * length whose last name is none of KIND's loses that name; those lost after it stay off. */
+#define OLD_LIST_MAX 255
+static void mend_cut_list(char *list, int kind)
+{
+	char *comma = strrchr(list, ','), *last = comma ? comma + 1 : list;
+	const char *name;
+	int i;
+	if (strlen(list) != OLD_LIST_MAX)
+		return;
+	for (i = 0; fixes_info(i, &name, 0, 0) >= 0; i++)
+		if (fixes_info(i, 0, 0, 0) == kind && !strcmp(name, last + (*last == '-')))
+			return;
+	fprintf(stderr, "%s: %s: the list of %s was cut short by an older version at \"%s\": check the settings screen (F11)\n",
+		rt_game.name, rt_game.cfg_file, kind == KIND_FIX ? "fixes" : "enhancements", last);
+	*(comma ? comma : list) = 0;
+}
 
 int settings_load(const char *home)
 {
@@ -62,6 +82,8 @@ int settings_load(const char *home)
 		else if (!strcmp(line, "enhance")) snprintf(settings.enhance, sizeof settings.enhance, "%s", v);
 	}
 	fclose(f);
+	mend_cut_list(settings.fixes, KIND_FIX);
+	mend_cut_list(settings.enhance, KIND_ENHANCE);
 	return 1;
 }
 

@@ -5,7 +5,8 @@
 
 #include <stdint.h>
 
-/* font: 256 characters of 8x8 pixels, 8 bytes each, top row first, bit 7 leftmost (Ultima VI: U6.CH) */
+/* font: 256 characters of 8x8 pixels, 8 bytes each, top row first, bit 7 leftmost (Ultima VI: U6.CH).
+ * 0, or all zeros until the game has read its own: the screen's own letters are used meanwhile */
 void overlay_init(const uint8_t *font);
 /* Opens the screen now and returns when it is closed (the game waits). */
 void overlay_run_modal(void);

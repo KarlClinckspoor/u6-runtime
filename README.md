@@ -18,6 +18,7 @@ one fork per game, as Origin did with the engine itself.
 | `ui/` | The settings file and the settings screen drawn over the game (F11). |
 | `platform/` | The platform layer (`plat.h`), its SDL2 backend, the PC speaker as samples (`speaker.c`), host file helpers. |
 | `third_party/` | Nuked OPL3, the AdLib emulator. |
+| `tests/` | `tests/run.sh [GAME ...]`: the settings screen's Fixes and Enhance tabs against the settings file, with 32 flags of the longest names and with each given game's own table. No SDL and no game data needed. |
 | `wou/` | The Worlds of Ultima layer, for The Savage Empire and Martian Dreams only (both link the same library and STRAX.DRV): the OSI rewrites (`osi.c`, `kbd.c`, `mouse.c`, `rand.c`, `timer.c`), the DOS calls and the exec handler (`dosint.c`), STRAX.DRV's AdLib entry (`strax.c`), the library's EMS, PIT, file, far pointer and LZW routines, and `--video` (`video.c`). Moved from Savage Empire's `port/sys` and `port/lib`; DGROUP offsets in their comments are Savage Empire's. Ultima VI's port has its own versions and does not compile these. |
 
 ## What each game provides

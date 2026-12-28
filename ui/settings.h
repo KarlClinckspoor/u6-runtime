@@ -16,8 +16,10 @@ typedef struct Settings {
 	int journey;            /* log each recorded session's path and keep every recording (rt_game.journey_help) */
 	int settings_at_start;  /* open the overlay before the game starts */
 	char data[1024];        /* the game folder */
-	char fixes[256];        /* the fixes of the original's faults (rtfixes.h): "" none, all, or names */
-	char enhance[256];      /* the enhancements (rtfixes.h): "" none, all, or names */
+	/* room for every flag's name at once (32 of up to 31 characters): one turned off in the
+	 * settings screen writes all the others out (tests/settings_test.c) */
+	char fixes[1024];       /* the fixes of the original's faults (rtfixes.h): "" none, all, or names */
+	char enhance[1024];     /* the enhancements (rtfixes.h): "" none, all, or names */
 } Settings;
 
 extern Settings settings;
