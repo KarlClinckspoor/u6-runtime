@@ -43,6 +43,8 @@ void plat_shutdown(void);
 void plat_apply_config(const PlatConfig *cfg);
 /* Shows a message (a message box unless hidden), and goes on. */
 void plat_message(const char *message);
+/* Opens an address in the user's browser; 0, or -1. Hidden (tests): only logs it. */
+int plat_open_url(const char *url);
 /* plat_log also writes to this file (0: stop) */
 void plat_log_to(const char *path);
 /* Shows the message (a message box when there is a window) and ends the process. */

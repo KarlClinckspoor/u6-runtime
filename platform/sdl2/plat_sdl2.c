@@ -83,6 +83,18 @@ void plat_message(const char *message)
 		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, cfg.title ? cfg.title : rt_game.title, message, win);
 }
 
+int plat_open_url(const char *url)
+{
+	plat_log("opening %.200s", url);
+	if (headless)
+		return 0;
+	if (SDL_OpenURL(url) != 0) {
+		plat_log("no browser opened: %s", SDL_GetError());
+		return -1;
+	}
+	return 0;
+}
+
 void plat_fatal(const char *message)
 {
 	fprintf(stderr, "%s: %s\n", rt_game.name, message);

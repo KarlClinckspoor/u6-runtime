@@ -40,6 +40,7 @@ static int open_now, want_open, tab, row = -1;
 static char rec_names[MENU_RECS][64];
 static int nrec;
 static int confirm_new;	/* the New game row was chosen once: the next Enter does it */
+static int map_opened;	/* the Open in Cartographer row was chosen: 1 opened, -1 it could not be */
 
 /* colours, found in the game's palette at each draw */
 static uint8_t c_black, c_dark, c_mid, c_light, c_white, c_hilite, c_bad;
@@ -147,7 +148,7 @@ typedef struct Row {
 
 enum {
 	R_FULLSCREEN, R_SCALE, R_ASPECT, R_INTEGER, R_SOUND, R_VOLUME, R_MUSIC, R_MUSICVOL, R_STARTMENU, R_FOLDER, R_RECORDING,
-	R_JOURNEY, R_ATSTART, R_NEWGAME, R_STATUS, R_SPEED, R_TAKEOVER, R_REC0,
+	R_JOURNEY, R_MAP, R_ATSTART, R_NEWGAME, R_STATUS, R_SPEED, R_TAKEOVER, R_REC0,
 	R_ALLFIXES = R_REC0 + MENU_RECS, R_ALLENH, R_FLAG0	/* R_FLAG0 + i: flag i of fixes.h */
 };
 
@@ -236,6 +237,9 @@ static int build_rows(Row *rows)
 			: "Each session's inputs go to recordings/ in the home folder (newest five kept). Next start.", 0, R_RECORDING);
 		if (rt_game.journey_help)
 			ROW("Hero's journey", settings.journey ? "On" : "Off", rt_game.journey_help, 0, R_JOURNEY);
+		if (rt_game.open_map)
+			ROW("Open in Cartographer", map_opened == 0 ? ">" : map_opened > 0 ? "Opened" : "No browser",
+				"The game's maps in your browser (a web page), with the Hero's journey of this session, or else of the last.", 1, R_MAP);
 		ROW("Main menu at start", settings.start_menu ? "On" : "Off", rt_game.start_menu_help, 0, R_STARTMENU);
 		ROW("Show this at start", settings.settings_at_start ? "On" : "Off", "Opens this screen before the game starts.", 0, R_ATSTART);
 		if (session_can_start_new_game())
@@ -284,6 +288,7 @@ static void change(Row *r, int dir)
 	case R_STARTMENU: settings.start_menu = !settings.start_menu; break;
 	case R_RECORDING: settings.recording = !settings.recording; break;
 	case R_JOURNEY: settings.journey = !settings.journey; break;
+	case R_MAP: map_opened = rt_game.open_map() == 0 ? 1 : -1; return;
 	case R_ATSTART: settings.settings_at_start = !settings.settings_at_start; break;
 	case R_SPEED:
 		for (i = 0; i < 5 && speeds[i] != session_replay_speed(); i++)
@@ -409,7 +414,7 @@ static void handle_key(int key)
 	Row rows[MAX_ROWS];
 	int n = build_rows(rows), scan = key >> 8;
 	if (scan != 0x1C)
-		confirm_new = 0;
+		confirm_new = map_opened = 0;
 	switch (scan) {
 	case 0x01:	/* Esc */
 		open_now = 0;
