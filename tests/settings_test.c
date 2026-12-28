@@ -27,6 +27,8 @@ const int rt_fix_count = 30, rt_flag_count = 32;
 void plat_set_key_hook(int (*h)(uint16_t, int)) { (void)h; }
 void plat_set_draw_hook(void (*h)(uint8_t *, uint8_t *)) { (void)h; }
 void plat_set_pump_hook(void (*h)(void)) { (void)h; }
+static void (*alt_enter)(int);
+void plat_set_fullscreen_hook(void (*h)(int)) { alt_enter = h; }
 void plat_clock_pause(int on) { (void)on; }
 void plat_video_dirty(void) {}
 void plat_pump(void) {}
@@ -165,6 +167,20 @@ int main(int argc, char **argv)
 		for (k = 0; k < 8; k++)
 			same += glyph_row('A', k) == 0xAA;
 		CHECK(same == 8 && glyph_row('b', 3) == 0, "the game's font is not used once it is there");
+	}
+
+	/* Alt+Enter is kept, by the next change of another setting and by the next start */
+	write_cfg(home, "", "");
+	for (i = 1; i >= 0; i--) {
+		Row r = {"", "", 0, 0, R_VOLUME};
+		restart(home, &m);
+		CHECK(alt_enter != 0, "the settings do not hear of Alt+Enter");
+		if (!alt_enter)
+			break;
+		alt_enter(i);
+		CHECK(restart(home, &m) == 0 && settings.fullscreen == i, "Alt+Enter to %d is not saved", i);
+		change(&r, 1);
+		CHECK(settings.fullscreen == i, "a change of volume puts fullscreen back to %d", !i);
 	}
 	printf("%s: %d fixes, %d enhancements, %d lists older versions cut; %s\n", argv[0], rt_fix_count, rt_flag_count - rt_fix_count, cuts,
 		bad ? "FAILED" : "ok");

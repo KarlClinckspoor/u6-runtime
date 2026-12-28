@@ -26,6 +26,7 @@ static uint32_t last_present;
 static plat_key_hook key_hook;
 static plat_draw_hook draw_hook;
 static plat_pump_hook pump_hook;
+static plat_fullscreen_hook fullscreen_hook;
 static int in_pump_hook;
 static uint32_t paused_at, paused_total;
 static int paused;
@@ -513,8 +514,12 @@ void plat_pump(void)
 			uint16_t w;
 			update_shift();
 			if (e.key.keysym.scancode == SDL_SCANCODE_RETURN && (e.key.keysym.mod & KMOD_ALT)) {
+				if (e.key.repeat)	/* held down: once */
+					break;
 				cfg.fullscreen = !cfg.fullscreen;
 				plat_apply_config(&cfg);
+				if (fullscreen_hook)
+					fullscreen_hook(cfg.fullscreen);
 				break;
 			}
 			w = bios_word(e.key.keysym);
@@ -568,6 +573,7 @@ void plat_pump(void)
 
 void plat_set_key_hook(plat_key_hook hook) { key_hook = hook; }
 void plat_set_pump_hook(plat_pump_hook hook) { pump_hook = hook; }
+void plat_set_fullscreen_hook(plat_fullscreen_hook hook) { fullscreen_hook = hook; }
 
 void plat_clock_pause(int p)
 {

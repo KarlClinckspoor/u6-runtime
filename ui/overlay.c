@@ -553,9 +553,17 @@ void overlay_pump_hook(void)
 		overlay_run_modal();
 }
 
+/* Alt+Enter: the same as the Fullscreen row, which the platform has already applied */
+static void fullscreen_changed(int on)
+{
+	settings.fullscreen = on;
+	settings_save();
+}
+
 void overlay_init(const uint8_t *f)
 {
 	font = f;
+	plat_set_fullscreen_hook(fullscreen_changed);
 	plat_set_key_hook(key_hook);
 	plat_set_draw_hook(draw);
 	plat_set_pump_hook(overlay_pump_hook);

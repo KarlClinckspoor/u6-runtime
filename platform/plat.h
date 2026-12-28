@@ -41,6 +41,10 @@ int plat_init(const PlatConfig *cfg);
 void plat_shutdown(void);
 /* Applies display settings (scale, fullscreen, aspect, integer scaling) at once. */
 void plat_apply_config(const PlatConfig *cfg);
+/* Called when the player changes fullscreen with Alt+Enter, with the new state: the settings
+ * keep it (overlay_init), or the next plat_apply_config would put the old one back. */
+typedef void (*plat_fullscreen_hook)(int on);
+void plat_set_fullscreen_hook(plat_fullscreen_hook hook);
 /* Shows a message (a message box unless hidden), and goes on. */
 void plat_message(const char *message);
 /* Opens an address in the user's browser; 0, or -1. Hidden (tests): only logs it. */
