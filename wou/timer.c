@@ -21,7 +21,7 @@
  * during one tick and set CpuSpeed = N*18/750, so an iteration lasts
  * 1 tick * 18 / (750 * CpuSpeed). osi_spin_ns waits that long in real time. These loops
  * read nothing the game decides on, so they are not recorded; under replay they return
- * at once.
+ * at once, unless it is watched at a speed (pace_ns).
  */
 #include "osi.h"
 #include "dosint.h"
@@ -238,11 +238,39 @@ uint32_t osi_video_part(void)
  * the video only. */
 #define VIDEO_POLL_NS 25000000u
 
+/* A replay that is watched (a speed set) takes the time live play took: the busy loops' own, and at
+ * a keyboard poll what osi_poll_idle sleeps, 1 ms from the 200th empty one in a row on. NS of it,
+ * at the replay's speed */
+static uint64_t pace_clock_ns;
+
+static void pace_ns(uint64_t ns)
+{
+	uint64_t now = (uint64_t)plat_ms() * 1000000u;
+	if (!replaying || replay_speed == 0)
+		return;
+	if (pace_clock_ns + SPIN_RESYNC_NS < now)
+		pace_clock_ns = now;
+	pace_clock_ns += ns / (uint32_t)replay_speed;
+	pump_rate_limited();
+	while (now < pace_clock_ns && replaying && replay_speed && !plat_quit_requested()) {
+		uint64_t left = (pace_clock_ns - now) / 1000000u;
+		plat_sleep_ms(left > 10 ? 10 : left ? (uint32_t)left : 1);
+		pump_rate_limited();
+		now = (uint64_t)plat_ms() * 1000000u;
+	}
+}
+
+static unsigned replay_polls;	/* keyboard polls since the last wait */
+
 void osi_video_poll(void)
 {
 	if (replaying) {
 		replay_spin_ns += VIDEO_POLL_NS;
 		video_tick();
+		if (++replay_polls >= 200) {
+			replay_polls = 200;
+			pace_ns(1000000u);
+		}
 	}
 }
 
@@ -253,6 +281,8 @@ void osi_spin_ns(uint64_t ns)
 	if (ns && osi_replaying()) {
 		replay_spin_ns += ns;
 		video_tick();
+		replay_polls = 0;
+		pace_ns(ns);
 	}
 	if (ns == 0 || osi_replaying())
 		return;
