@@ -17,6 +17,9 @@ typedef struct RtGame {
 	const char *journey_help;    /* the settings screen: help of the Hero's journey row; 0: the game keeps
 	                              * no such log, and there is no row and no journey= in the settings file */
 	const char *recording_help;  /* the settings screen: help of the Record sessions row; 0: the usual text */
+	int (*open_map)(void);       /* the settings screen's "Open in Cartographer" row (Game tab): opens the
+	                              * game's maps in the browser with the Hero's journey (ui/cartographer.h);
+	                              * 0, or -1 when it could not. 0 here: no such row */
 } RtGame;
 
 extern const RtGame rt_game;

@@ -34,6 +34,7 @@ add_library(rt OBJECT
 	${RT_DIR}/sys/rtfixes.c
 	${RT_DIR}/ui/settings.c
 	${RT_DIR}/ui/overlay.c
+	${RT_DIR}/ui/cartographer.c
 	${RT_DIR}/platform/hostfs.c
 	${RT_DIR}/platform/speaker.c
 	${RT_DIR}/platform/sdl2/plat_sdl2.c
