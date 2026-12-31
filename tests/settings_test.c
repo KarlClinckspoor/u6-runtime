@@ -13,6 +13,8 @@
 #ifdef PACE	/* a small game's commands (the Keys page) */
 static int waits = 1;
 static int command_wait(void) { return waits; }
+static int aimed;	/* the own key of the command being aimed */
+static int command_aimed(int key) { return key == 'S' ? 0 : aimed; }	/* S: the game's own question */
 static const RtCommand test_commands[] = {{"Attack", 'A'}, {"Cast", 'C'}, {"Walk up", 0x148}, {"Save", 19}, {"Show member 1", 0x13B}, {"Pass", ' '},
 	{"Exit", 0x12D}, {"Look", 'L'}, {"Get", 'G'}, {"Drop", 'D'}, {"Use", 'U'}, {"Talk", 'T'}, {0, 0}};
 #endif
@@ -24,7 +26,7 @@ const RtGame rt_game = {.name = "test", .cfg_file = "test.cfg", .cfg_heading = "
 	.game_speed_help = "Speed.", .idle_pace_help = "Idle.", .wake_key_help = "Wake.",
 	.map_limit_help = "Limit.",
 	.version = "1.2 beta 3",
-	.commands = test_commands, .command_wait = command_wait
+	.commands = test_commands, .command_wait = command_wait, .command_aimed = command_aimed
 #endif
 	};
 
@@ -366,6 +368,46 @@ static int keys_line(const char *home, const char *line)
 #endif
 
 /* the Keys page: a key given, swapped, taken back, refused; what the game then gets; the settings file */
+#ifdef PACE
+/* what a key does while Look is aimed with it */
+static void test_aiming_clashes(void)
+{
+	static const int keep[] = {27, ' ', 9, 13, '0', '1', '9', '*', '/', '+', '-', '`', '~', 'Y', 'N', 'S', 0x147, 0x148, 0x149, 0x14B, 0x14D, 0x14F, 0x150,
+		0x151, 0x13B, 0x144, 0x11E, 0x126, 0x130};
+	static const int confirm[] = {'A', 'K', 'Q', ',', 19, 0x10E, 0x12D, 0x14C, 0x152, 0x153, 0x158, 0x154, 0x110};
+	char saved[400];
+	int i, look = 0;
+	keymap_save(saved, sizeof saved);
+	while (rt_game.commands[look].key != 'L')
+		look++;
+	waits = 0;
+	aimed = 'L';
+	for (i = 0; i < (int)(sizeof keep / sizeof *keep); i++) {
+		keymap_reset();
+		keymap_give(look, keep[i]);
+		CHECK(keymap_apply(keep[i]) == keep[i], "%X keeps its meaning while aiming", keep[i]);
+		CHECK(keymap_apply('L') == 'L' && keymap_apply(13) == 13, "%X: the original letter and Enter confirm", keep[i]);
+	}
+	for (i = 0; i < (int)(sizeof confirm / sizeof *confirm); i++) {
+		keymap_reset();
+		keymap_give(look, confirm[i]);
+		CHECK(keymap_apply(confirm[i]) == 'L', "%X does not confirm", confirm[i]);
+	}
+	/* Look and Attack swapped: each one's own and new key, and nothing for the other command */
+	keymap_reset();
+	keymap_give(look, 'A');
+	CHECK(keymap_apply('a') == 'L' && keymap_apply('l') == 'l', "Look aimed, swapped with Attack");
+	aimed = 'A';
+	CHECK(keymap_apply('l') == 'A' && keymap_apply('a') == 'a', "Attack aimed, swapped with Look");
+	aimed = 'U';
+	CHECK(keymap_apply('l') == 'l' && keymap_apply('a') == 'a', "Use aimed, the two others swapped");
+	aimed = 0;
+	CHECK(keymap_apply('l') == 'l' && keymap_apply('a') == 'a', "nothing aimed");
+	waits = 1;
+	keymap_load(saved);
+}
+#endif
+
 static void test_keys(const char *home)
 {
 #ifndef PACE
@@ -398,9 +440,17 @@ static void test_keys(const char *home)
 		"what the game gets");
 	waits = 0;
 	CHECK(keymap_apply('q') == 'q' && keymap_apply('c') == 'c', "a changed key counts outside commands");
+	/* aiming: the new key confirms, for the command being aimed alone; the others stay plain */
+	aimed = 'C';
+	CHECK(keymap_apply('q') == 'C' && keymap_apply('Q') == 'C' && keymap_apply('c') == 'c' && keymap_apply('a') == 'a' && keymap_apply(13) == 13,
+		"Cast aimed with Q");
+	aimed = 'L';
+	CHECK(keymap_apply('q') == 'q' && keymap_apply('l') == 'l' && keymap_apply('c') == 'c', "Look aimed: Q is Cast's");
+	aimed = 0;
 	waits = 1;
 	CHECK(!strcmp(cfg_line(home, "keys"), "43:51"), "the settings file: %s", cfg_line(home, "keys"));
 	CHECK(restart(home, &m) == 0 && keymap_apply('q') == 'C' && keymap_apply('c') == 0, "not kept at the next start");
+	test_aiming_clashes();
 	/* another command's key: swapped, twice */
 	command_row(ATTACK);
 	press(0x1C0D);

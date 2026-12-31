@@ -316,7 +316,7 @@ static int key_rows(Row *rows)
 #define ROW(l, v, h, k, i_) do { snprintf(rows[n].label, 40, "%s", l); snprintf(rows[n].value, 40, "%s", v); \
 	rows[n].help = h; rows[n].kind = k; rows[n].id = i_; rows[n].bar = 0; n++; } while (0)
 	char buf[40];
-	ROW("Back to the Game tab", "<", "Also Esc.", 1, R_KEYSBACK);
+	ROW("Back to the Game tab", "<", "Also Esc. While aiming, a command's key again confirms, unless it has a meaning there (arrows, digits, Tab).", 1, R_KEYSBACK);
 	snprintf(buf, sizeof buf, keymap_changed() ? "%d changed" : "In use", keymap_changed());
 	ROW("Original keys", confirm_keys ? "Sure? Enter" : buf, "Every command gets the original game's key again.", 1, R_KEYSRESET);
 	for (i = 0; i < count && n < MAX_ROWS; i++) {
@@ -428,7 +428,7 @@ static int build_rows(Row *rows)
 		ROW("Show this at start", settings.settings_at_start ? "On" : "Off", "Opens this screen before the game starts.", 0, R_ATSTART);
 		if (keymap_count()) {
 			snprintf(buf, sizeof buf, keymap_changed() ? "%d changed >" : "Original >", keymap_changed());
-			ROW("Keys", buf, "Your own keys for the game's commands. Typing, answers, aiming and menus keep the original ones.", 1, R_KEYS);
+			ROW("Keys", buf, "Your own keys for the game's commands. Typing, answers and menus keep the original ones.", 1, R_KEYS);
 		}
 		if (session_can_start_new_game() && savekeep_time(buf, sizeof buf))
 			ROW("Back to previous save", confirm_back ? "Sure? Enter" : buf, savekeep_unfinished()

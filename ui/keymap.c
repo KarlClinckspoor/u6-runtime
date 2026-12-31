@@ -149,11 +149,38 @@ const char *keymap_name(int key)
 	return s;
 }
 
+/* the keys that keep their meaning while a command asks for its target: Esc and Space cancel, Tab
+ * goes to the inventory and back, Enter confirms, the directions move the aim, a digit picks a party
+ * member, F1-F10 and the signs turn the status panel, Alt and a letter choose the default command.
+ * Digits, Y and N also answer what Use can ask before the target question's state is gone */
+static int means_something_aiming(int key)
+{
+	static const int alt[] = {0x11E, 0x12E, 0x114, 0x126, 0x122, 0x120, 0x132, 0x116, 0x113, 0x130};
+	int i;
+	for (i = 0; i < (int)(sizeof alt / sizeof *alt); i++)
+		if (key == alt[i])
+			return 1;
+	return (key < 128 && strchr("\33 \t\r0123456789*/+-`~YN", key)) || (key >= 0x147 && key <= 0x151 && key != 0x14A && key != 0x14C && key != 0x14E) ||
+		(key >= 0x13B && key <= 0x144);
+}
+
+/* the changed key of the command that asks for its target confirms the target, as the original one does */
+static int apply_aiming(int code, int key)
+{
+	int i, o;
+	if (means_something_aiming(key) || (i = command_with(key)) < 0 || !key_of[i])
+		return code;
+	o = rt_game.command_aimed ? rt_game.command_aimed(key) : 0;
+	return o == own(i) ? o : code;
+}
+
 int keymap_apply(int code)
 {
 	int i, n, key = upper(code);
-	if (!code || !changed || !rt_game.command_wait || !rt_game.command_wait())
+	if (!code || !changed)
 		return code;
+	if (!rt_game.command_wait || !rt_game.command_wait())
+		return apply_aiming(code, key);
 	i = command_with(key);
 	if (i >= 0)
 		return key_of[i] ? own(i) : code;

@@ -36,7 +36,8 @@ one fork per game, as Origin did with the engine itself.
   `overlay_show_backup` before the game starts; `session_previous_save`;
   and `savekeep_forget` in its New game.
 - For the player's own keys (`ui/keymap.h`): `rt_game.commands`, the game's commands with the key codes its own code
-  looks for, and `command_wait`, which says when it waits for one. A game with its own `KBD_GetKey` calls
+  looks for; `command_wait`, which says when it waits for one; and `command_aimed`, which says whose target it asks
+  for, so that the command's new key confirms it. A game with its own `KBD_GetKey` calls
   `keymap_apply` there.
 - The fixes' table `rt_flags`, `rt_fix_count`, `rt_flag_count` (`sys/rtfixes.h`).
 - `gamecompat.h` in its include directory: its own declarations for compat.h (drivers' entries).

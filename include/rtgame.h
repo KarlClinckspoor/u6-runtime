@@ -42,6 +42,10 @@ typedef struct RtGame {
 	 * settings screen has no Keys row */
 	const RtCommand *commands;
 	int (*command_wait)(void);   /* 1 while the game waits for one of them: not for text, an answer or a target */
+	/* while the game asks for a command's target: the command's own key, which confirms the target
+	 * there; else 0, and 0 if KEY has a meaning of its own at the question (what is common to the
+	 * games, as the directions, need not be told: ui/keymap.c) */
+	int (*command_aimed)(int key);
 } RtGame;
 
 extern const RtGame rt_game;

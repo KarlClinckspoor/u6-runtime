@@ -7,7 +7,9 @@
  * replays it.
  *
  * It does so only while rt_game.command_wait() says that the game waits for a command: names,
- * conversations, yes/no questions, aiming and menus keep the plain keys. */
+ * conversations, yes/no questions and menus keep the plain keys. So does aiming, but for one key: the
+ * new key of the command being aimed (rt_game.command_aimed) becomes its own, which confirms the
+ * target, unless it has another meaning there. */
 #ifndef KEYMAP_H
 #define KEYMAP_H
 
