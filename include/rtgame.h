@@ -20,6 +20,12 @@ typedef struct RtGame {
 	int (*open_map)(void);       /* the settings screen's "Open in Cartographer" row (Game tab): opens the
 	                              * game's maps in the browser with the Hero's journey (ui/cartographer.h);
 	                              * 0, or -1 when it could not. 0 here: no such row */
+	/* the pace of the game's waits (Game tab), for a game whose clock obeys them: each is its row's
+	 * help, or 0: no such row and no such line in the settings file. session_apply_settings, called
+	 * at every change, gives the settings to the clock */
+	const char *game_speed_help; /* the Game speed slider: settings.game_speed, game-speed= */
+	const char *idle_pace_help;  /* Idle at normal pace: settings.idle_normal, idle-normal= */
+	const char *wake_key_help;   /* Wake on key: settings.wake_on_key, wake-on-key= */
 } RtGame;
 
 extern const RtGame rt_game;

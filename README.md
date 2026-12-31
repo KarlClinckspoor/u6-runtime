@@ -18,12 +18,16 @@ one fork per game, as Origin did with the engine itself.
 | `ui/` | The settings file and the settings screen drawn over the game (F11). |
 | `platform/` | The platform layer (`plat.h`), its SDL2 backend, the PC speaker as samples (`speaker.c`), host file helpers. |
 | `third_party/` | Nuked OPL3, the AdLib emulator. |
-| `tests/` | `tests/run.sh [GAME ...]`: the settings screen's Fixes and Enhance tabs against the settings file, with 32 flags of the longest names and with each given game's own table. No SDL and no game data needed. |
+| `tests/` | `tests/run.sh [GAME ...]`: the settings screen's Fixes and Enhance tabs against the settings file, with 32 flags of the longest names and with each given game's own table; and the sliders (the volumes, the game speed). No SDL and no game data needed. |
 | `wou/` | The Worlds of Ultima layer, for The Savage Empire and Martian Dreams only (both link the same library and STRAX.DRV): the OSI rewrites (`osi.c`, `kbd.c`, `mouse.c`, `rand.c`, `timer.c`), the DOS calls and the exec handler (`dosint.c`), STRAX.DRV's AdLib entry (`strax.c`), the library's EMS, PIT, file, far pointer and LZW routines, and `--video` (`video.c`). Moved from Savage Empire's `port/sys` and `port/lib`; DGROUP offsets in their comments are Savage Empire's. Ultima VI's port has its own versions and does not compile these. |
 
 ## What each game provides
 
-- `const RtGame rt_game` (`include/rtgame.h`): its names and the texts the runtime shows.
+- `const RtGame rt_game` (`include/rtgame.h`): its names and the texts the runtime shows. A row it
+  gives no text for (the Hero's journey, Open in Cartographer, Game speed, Idle at normal pace,
+  Wake on key) is not shown, nor written to its settings file. The last three only set
+  `settings.game_speed`, `idle_normal` and `wake_on_key`: the game's clock has to obey them, from
+  its `session_apply_settings`.
 - The fixes' table `rt_flags`, `rt_fix_count`, `rt_flag_count` (`sys/rtfixes.h`).
 - `gamecompat.h` in its include directory: its own declarations for compat.h (drivers' entries).
 - The session functions the settings screen calls (`ui/overlay.h`).

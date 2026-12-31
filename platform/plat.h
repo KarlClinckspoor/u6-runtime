@@ -81,6 +81,11 @@ void plat_clock_pause(int paused);
 void plat_video_source(const uint8_t *pixels, const uint8_t *palette6);
 /* The game's screen changed: present at the next pump (at most once per host frame). */
 void plat_video_dirty(void);
+/* A present waits for the screen's refresh, up to 17 ms at 60 Hz, and with a picture that changes
+ * all the time each one follows the last at once, so the game gets no further than one pass a
+ * refresh. On: a present comes only when the refresh is near, as many a second, and the game runs
+ * on until then (Ultima VI's game speed over 100%). Off by default. */
+void plat_present_brief(int on);
 /* What the next present would show (the frame with the overlay drawn): screenshots. */
 int plat_video_capture(uint8_t *frame, uint8_t *palette6);
 /* The game's own screen and palette, without the overlay (--video). */

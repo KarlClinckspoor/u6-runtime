@@ -1,7 +1,8 @@
 /* The settings screen's Fixes and Enhance tabs against the settings file (tests/run.sh): with all
  * of a kind on, each one turned off in turn by the screen's own code is saved, read back as the
  * next start reads it, and must be all but that one. Also the lists older versions wrote, the ones
- * they cut short included, and the screen's own letters.
+ * they cut short included, and the screen's own letters. And the sliders: the volumes and, with
+ * -DPACE (a game that has them), the game speed and the two rows beside it.
  *
  *   settings_test HOME [FB]     HOME: a scratch folder; FB: the screen drawn with no game font is
  *                               written there, 320x200 as a .ppm
@@ -11,7 +12,11 @@
 
 const RtGame rt_game = {.name = "test", .cfg_file = "test.cfg", .cfg_heading = "test", .settings_title = "Settings (test)",
 	.folder_help = "The game's folder.", .start_menu_help = "Starts with the menu.", .fixes_doc = "FIXES.md",
-	.journey_help = "Logs the journey."};
+	.journey_help = "Logs the journey.",
+#ifdef PACE	/* a game whose clock obeys the pace settings; without them, one that has not the rows */
+	.game_speed_help = "Speed.", .idle_pace_help = "Idle.", .wake_key_help = "Wake."
+#endif
+	};
 
 #ifndef GAME_FIXES
 /* 31 characters each: the last one tells them apart */
@@ -43,7 +48,8 @@ void session_play_recording(const char *name) { (void)name; }
 void session_take_over(void) {}
 int session_replay_speed(void) { return 1; }
 void session_set_replay_speed(int s) { (void)s; }
-void session_apply_settings(void) {}
+static int applied;
+void session_apply_settings(void) { applied++; }
 int session_can_start_new_game(void) { return 0; }
 void session_new_game(void) {}
 
@@ -71,6 +77,135 @@ static void write_cfg(const char *home, const char *fixes, const char *enhance)
 	fclose(f);
 }
 
+/* a line of the settings file as it is on disk: its value, or 0 when there is no such line */
+static const char *cfg_line(const char *home, const char *key)
+{
+	static char v[1100];
+	char p[1100], line[1200];
+	size_t n = strlen(key);
+	FILE *f;
+	int found = 0;
+	snprintf(p, sizeof p, "%s/%s", home, rt_game.cfg_file);
+	f = fopen(p, "r");
+	while (f && fgets(line, sizeof line, f))
+		if (!strncmp(line, key, n) && line[n] == '=') {
+			snprintf(v, sizeof v, "%s", line + n + 1);
+			v[strcspn(v, "\n")] = 0;
+			found = 1;
+		}
+	if (f)
+		fclose(f);
+	return found ? v : 0;
+}
+
+/* the row ID of the tab T, or 0 */
+static Row *find_row(int t, int id)
+{
+	static Row rows[MAX_ROWS];
+	int i, n;
+	tab = t;
+	n = build_rows(rows);
+	for (i = 0; i < n; i++)
+		if (rows[i].id == id) {
+			row = i;
+			return &rows[i];
+		}
+	return 0;
+}
+
+static void test_sliders(const char *home)
+{
+	static const int stops[] = {100, 125, 150, 200, 300, 400, 600, 800};
+	uint32_t m;
+	Row *r;
+	int i, n0;
+
+	/* an older file, without the lines: the original's pace */
+	write_cfg(home, "", "");
+	CHECK(restart(home, &m) == 0 && settings.game_speed == 100 && !settings.idle_normal && !settings.wake_on_key,
+		"an older file: speed %d, idle %d, wake %d", settings.game_speed, settings.idle_normal, settings.wake_on_key);
+
+	/* the volumes step by ten, stop at the ends, and Enter goes round; the bar shows them */
+	r = find_row(TAB_SOUND, R_VOLUME);
+	CHECK(r && r->bar == 31 && !strcmp(r->value, "30"), "the volume's bar");
+	for (i = 0; i < 12; i++)
+		handle_key(0x4D00);
+	CHECK(settings.volume == 100 && find_row(TAB_SOUND, R_VOLUME)->bar == 101, "volume right: %d", settings.volume);
+	handle_key(0x1C0D);
+	CHECK(settings.volume == 0 && find_row(TAB_SOUND, R_VOLUME)->bar == 1, "volume round: %d", settings.volume);
+	handle_key(0x4B00);
+	CHECK(settings.volume == 0, "volume left at 0: %d", settings.volume);
+	/* a click on the bar goes there, on the rest of the row it steps */
+	top = 0;
+	handle_click(BAR_X + BAR_W / 2, 36 + row * 12);
+	CHECK(settings.volume == 50, "a click in the middle of the bar: %d", settings.volume);
+	handle_click(BAR_X + BAR_W - 1, 36 + row * 12);
+	CHECK(settings.volume == 100, "a click at the bar's end: %d", settings.volume);
+	handle_click(BAR_X - 2, 36 + row * 12);
+	CHECK(settings.volume == 0, "a click at the bar's start: %d", settings.volume);
+	handle_click(20, 36 + row * 12);
+	CHECK(settings.volume == 10, "a click on the label: %d", settings.volume);
+
+#ifndef PACE
+	CHECK(!find_row(TAB_GAME, R_GAMESPEED) && !find_row(TAB_GAME, R_IDLEPACE) && !find_row(TAB_GAME, R_WAKEKEY),
+		"a game without the pace settings shows their rows");
+	settings_save();
+	CHECK(!cfg_line(home, "game-speed") && !cfg_line(home, "idle-normal") && !cfg_line(home, "wake-on-key"),
+		"and writes their lines");
+	(void)stops, (void)n0;
+#else
+	/* the speed: every stop, up, down, round, and what the next start reads */
+	r = find_row(TAB_GAME, R_GAMESPEED);
+	CHECK(r && r->bar == 1 && !strcmp(r->value, "100%"), "the speed's row at first");
+	for (i = 0; i < 8; i++) {
+		CHECK(settings.game_speed == stops[i], "stop %d is %d", i, settings.game_speed);
+		CHECK(find_row(TAB_GAME, R_GAMESPEED)->bar == 1 + i * 100 / 7, "the bar at %d%%", stops[i]);
+		n0 = applied;
+		handle_key(0x4D00);
+		CHECK(applied == n0 + 1, "the change is not applied at once");
+		CHECK(restart(home, &m) == 0 && settings.game_speed == stops[i < 7 ? i + 1 : 7], "not kept: %d", settings.game_speed);
+	}
+	for (i = 7; i >= 0; i--) {
+		CHECK(settings.game_speed == stops[i], "down, stop %d is %d", i, settings.game_speed);
+		handle_key(0x4B00);
+	}
+	CHECK(settings.game_speed == 100, "down at 100: %d", settings.game_speed);
+	handle_key(0x1C0D);
+	CHECK(settings.game_speed == 125, "Enter: %d", settings.game_speed);
+	settings.game_speed = 800;
+	handle_key(0x1C0D);
+	CHECK(settings.game_speed == 100, "Enter at the last: %d", settings.game_speed);
+	top = 0;
+	for (i = 0; i < 8; i++) {
+		handle_click((int16_t)(BAR_X + i * BAR_W / 7), 36 + row * 12);
+		CHECK(settings.game_speed == stops[i], "a click at stop %d: %d", i, settings.game_speed);
+	}
+	/* written by hand: between two stops, and out of range */
+	settings.game_speed = 175;
+	settings_save();
+	CHECK(restart(home, &m) == 0 && settings.game_speed == 175, "175 by hand: %d", settings.game_speed);
+	handle_key(0x4D00);
+	CHECK(settings.game_speed == 200, "up from 175: %d", settings.game_speed);
+	settings.game_speed = 175;
+	handle_key(0x4B00);
+	CHECK(settings.game_speed == 150, "down from 175: %d", settings.game_speed);
+	for (i = 0; i < 3; i++) {
+		static const int bad_speeds[] = {5, 9999, -3};
+		settings.game_speed = bad_speeds[i];
+		settings_save();
+		CHECK(restart(home, &m) == 0 && settings.game_speed == (i == 1 ? 800 : 100), "%d by hand: %d", bad_speeds[i], settings.game_speed);
+	}
+	/* the two rows beside it */
+	find_row(TAB_GAME, R_IDLEPACE);
+	handle_key(0x4D00);
+	CHECK(restart(home, &m) == 0 && settings.idle_normal == 1 && !settings.wake_on_key, "idle at normal pace is not kept");
+	find_row(TAB_GAME, R_WAKEKEY);
+	handle_key(0x1C0D);
+	CHECK(restart(home, &m) == 0 && settings.idle_normal == 1 && settings.wake_on_key == 1, "wake on key is not kept");
+	CHECK(cfg_line(home, "wake-on-key") && !strcmp(cfg_line(home, "wake-on-key"), "1"), "wake-on-key= in the file");
+#endif
+}
+
 int main(int argc, char **argv)
 {
 	const char *home = argc > 1 ? argv[1] : ".";
@@ -82,7 +217,7 @@ int main(int argc, char **argv)
 	settings_load(home);
 	/* each flag turned off with all of both kinds on, then on again */
 	for (i = 0; i < rt_flag_count; i++) {
-		Row r = {"", "", 0, 0, R_FLAG0 + i};
+		Row r = {"", "", 0, 0, R_FLAG0 + i, 0};
 		save_flags(every, KIND_FIX);
 		save_flags(every, KIND_ENHANCE);
 		change(&r, 1);
@@ -172,7 +307,7 @@ int main(int argc, char **argv)
 	/* Alt+Enter is kept, by the next change of another setting and by the next start */
 	write_cfg(home, "", "");
 	for (i = 1; i >= 0; i--) {
-		Row r = {"", "", 0, 0, R_VOLUME};
+		Row r = {"", "", 0, 0, R_VOLUME, 0};
 		restart(home, &m);
 		CHECK(alt_enter != 0, "the settings do not hear of Alt+Enter");
 		if (!alt_enter)
@@ -182,6 +317,8 @@ int main(int argc, char **argv)
 		change(&r, 1);
 		CHECK(settings.fullscreen == i, "a change of volume puts fullscreen back to %d", !i);
 	}
+	test_sliders(home);
+
 	printf("%s: %d fixes, %d enhancements, %d lists older versions cut; %s\n", argv[0], rt_fix_count, rt_flag_count - rt_fix_count, cuts,
 		bad ? "FAILED" : "ok");
 	return bad != 0;

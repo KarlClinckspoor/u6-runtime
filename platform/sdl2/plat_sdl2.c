@@ -23,6 +23,8 @@ static const uint8_t *src_palette;
 static int dirty = 1;
 static int quit_requested;
 static uint32_t last_present;
+static int present_brief;
+static uint32_t present_end;	/* when the last present returned */
 static plat_key_hook key_hook;
 static plat_draw_hook draw_hook;
 static plat_pump_hook pump_hook;
@@ -246,6 +248,19 @@ static void present(void)
 	dst = picture_rect();
 	SDL_RenderCopy(ren, tex, NULL, &dst);
 	SDL_RenderPresent(ren);
+}
+
+void plat_present_brief(int on) { present_brief = on; }
+
+/* With present_brief, whether a present now would wait for the screen's refresh only shortly: the
+ * last one returned at a refresh, and the next is less than 3 ms away */
+static int refresh_near(uint32_t now)
+{
+	SDL_DisplayMode m;
+	int i = SDL_GetWindowDisplayIndex(win), hz = 60;
+	if (i >= 0 && SDL_GetCurrentDisplayMode(i, &m) == 0 && m.refresh_rate > 0)
+		hz = m.refresh_rate;
+	return (int32_t)(now - present_end) >= 1000 / hz - 3;
 }
 
 void plat_video_source(const uint8_t *pixels, const uint8_t *palette6)
@@ -559,9 +574,10 @@ void plat_pump(void)
 		}
 	}
 	now = SDL_GetTicks();
-	if (dirty && now - last_present >= 14) {	/* about 70 Hz at most */
+	if (dirty && now - last_present >= 14 && (!present_brief || refresh_near(now))) {	/* about 70 Hz at most */
 		present();
 		last_present = now;
+		present_end = SDL_GetTicks();
 		dirty = 0;
 	}
 	if (pump_hook && !in_pump_hook) {

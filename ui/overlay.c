@@ -3,7 +3,7 @@
  * F11 opens it at any time, F11 or Esc closes it. Up/Down move between rows (past the
  * first row: the tab bar), Left/Right change a value (on the tab bar: the tab), Enter
  * changes a value or runs an action, Tab goes to the next tab. The mouse works too: click
- * a tab or a row. While it is open the game's clock is stopped (plat_clock_pause) and the
+ * a tab, a row, or a place on a slider's bar. While it is open the game's clock is stopped (plat_clock_pause) and the
  * keys pressed go to the screen, not to the game. Every change is written to the settings
  * file at once.
  *
@@ -19,6 +19,7 @@
 #include "../include/rtgame.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 enum { TAB_DISPLAY, TAB_SOUND, TAB_GAME, TAB_REPLAY, TAB_FIXES, TAB_ENHANCE, NTABS };
@@ -188,11 +189,47 @@ typedef struct Row {
 	const char *help;
 	int kind;	/* 0 value, 1 action, 2 text only */
 	int id;
+	int bar;	/* a slider: 1 + how full its bar is, 0..100; 0: no bar */
 } Row;
+
+/* a slider's bar, beside its value */
+#define BAR_X 232
+#define BAR_W 80
+
+/* the Game speed slider's stops, in percent */
+static const int game_speeds[] = {100, 125, 150, 200, 300, 400, 600, 800};
+#define NSPEEDS ((int)(sizeof game_speeds / sizeof *game_speeds))
+
+/* the stop nearest to the speed set (one written by hand may be none of them) */
+static int speed_stop(void)
+{
+	int i, best = 0;
+	for (i = 1; i < NSPEEDS; i++)
+		if (abs(game_speeds[i] - settings.game_speed) < abs(game_speeds[best] - settings.game_speed))
+			best = i;
+	return best;
+}
+
+/* the next stop above (dir 1) or below (-1) the speed set, or the end one; Enter (0): the next
+   above, and from the last back to the first, as the volumes do */
+static void step_speed(int dir)
+{
+	int i;
+	if (dir < 0) {
+		for (i = NSPEEDS - 1; i > 0 && game_speeds[i] >= settings.game_speed; i--)
+			;
+	} else {
+		for (i = 0; i < NSPEEDS && game_speeds[i] <= settings.game_speed; i++)
+			;
+		if (i == NSPEEDS)
+			i = dir ? NSPEEDS - 1 : 0;
+	}
+	settings.game_speed = game_speeds[i];
+}
 
 enum {
 	R_FULLSCREEN, R_SCALE, R_ASPECT, R_INTEGER, R_SOUND, R_VOLUME, R_MUSIC, R_MUSICVOL, R_STARTMENU, R_FOLDER, R_RECORDING,
-	R_JOURNEY, R_MAP, R_ATSTART, R_NEWGAME, R_STATUS, R_SPEED, R_TAKEOVER, R_REC0,
+	R_JOURNEY, R_GAMESPEED, R_IDLEPACE, R_WAKEKEY, R_MAP, R_ATSTART, R_NEWGAME, R_STATUS, R_SPEED, R_TAKEOVER, R_REC0,
 	R_ALLFIXES = R_REC0 + MENU_RECS, R_ALLENH, R_FLAG0	/* R_FLAG0 + i: flag i of fixes.h */
 };
 
@@ -226,6 +263,7 @@ static int flag_rows(Row *rows, int n, int kind)
 	int i;
 	snprintf(rows[n].label, 40, "%s", kind == KIND_FIX ? "All fixes" : "All enhancements");
 	snprintf(rows[n].value, 40, "%s", (saved & all) == all ? "All on" : (saved & all) ? "Some on" : "All off");
+	rows[n].bar = 0;
 	rows[n].help = kind == KIND_FIX
 		? "Off, the port plays exactly as DOS does. A change applies at the next start; a recording keeps its own."
 		: "Changes to what the original does by design. A change applies at the next start; a recording keeps its own.";
@@ -242,7 +280,7 @@ static int flag_rows(Row *rows, int n, int kind)
 		snprintf(help[i], sizeof help[i], "%c%s%s%s%s.", about[0] >= 'a' && about[0] <= 'z' ? about[0] - 32 : about[0],
 			about + 1, cr[0] ? " (" : "", cr, cr[0] ? ")" : "");
 		rows[n].help = help[i];
-		rows[n].kind = 0;
+		rows[n].kind = rows[n].bar = 0;
 		rows[n].id = R_FLAG0 + i;
 		n++;
 	}
@@ -253,7 +291,8 @@ static int build_rows(Row *rows)
 {
 	int n = 0, i;
 #define ROW(l, v, h, k, i_) do { snprintf(rows[n].label, 40, "%s", l); snprintf(rows[n].value, 40, "%s", v); \
-	rows[n].help = h; rows[n].kind = k; rows[n].id = i_; n++; } while (0)
+	rows[n].help = h; rows[n].kind = k; rows[n].id = i_; rows[n].bar = 0; n++; } while (0)
+#define SLIDER(percent) (rows[n - 1].bar = 1 + (percent))	/* the row just added is one */
 	char buf[40];
 	switch (tab) {
 	case TAB_DISPLAY:
@@ -267,14 +306,25 @@ static int build_rows(Row *rows)
 		ROW("Sound effects", settings.sound ? "On" : "Off", "The PC speaker effects.", 0, R_SOUND);
 		snprintf(buf, sizeof buf, "%d", settings.volume);
 		ROW("Effects volume", buf, "0 to 100.", 0, R_VOLUME);
+		SLIDER(settings.volume);
 		ROW("Music", settings.music ? "On" : "Off", "The AdLib music, on an emulated OPL2.", 0, R_MUSIC);
 		snprintf(buf, sizeof buf, "%d", settings.music_volume);
 		ROW("Music volume", buf, "0 to 100.", 0, R_MUSICVOL);
+		SLIDER(settings.music_volume);
 		break;
 	case TAB_GAME: {
 		const char *d = settings.data[0] ? settings.data : "(not set)";
 		size_t len = strlen(d);
 		char tail[20];
+		if (rt_game.game_speed_help) {
+			snprintf(buf, sizeof buf, "%d%%", settings.game_speed);
+			ROW("Game speed", buf, rt_game.game_speed_help, 0, R_GAMESPEED);
+			SLIDER(speed_stop() * 100 / (NSPEEDS - 1));
+		}
+		if (rt_game.idle_pace_help)
+			ROW("Idle at normal pace", settings.idle_normal ? "On" : "Off", rt_game.idle_pace_help, 0, R_IDLEPACE);
+		if (rt_game.wake_key_help)
+			ROW("Wake on key", settings.wake_on_key ? "On" : "Off", rt_game.wake_key_help, 0, R_WAKEKEY);
 		snprintf(tail, sizeof tail, "%s%s", len > 15 ? ".." : "", len > 15 ? d + len - 13 : d);
 		ROW("Game folder", tail, rt_game.folder_help, 2, R_FOLDER);
 		ROW("Record sessions", settings.recording ? "On" : "Off", rt_game.recording_help ? rt_game.recording_help
@@ -312,6 +362,7 @@ static int build_rows(Row *rows)
 		n = flag_rows(rows, n, KIND_ENHANCE);
 		break;
 	}
+#undef SLIDER
 #undef ROW
 	return n;
 }
@@ -332,6 +383,9 @@ static void change(Row *r, int dir)
 	case R_STARTMENU: settings.start_menu = !settings.start_menu; break;
 	case R_RECORDING: settings.recording = !settings.recording; break;
 	case R_JOURNEY: settings.journey = !settings.journey; break;
+	case R_GAMESPEED: step_speed(dir); break;
+	case R_IDLEPACE: settings.idle_normal = !settings.idle_normal; break;
+	case R_WAKEKEY: settings.wake_on_key = !settings.wake_on_key; break;
 	case R_MAP: map_opened = rt_game.open_map() == 0 ? 1 : -1; return;
 	case R_ATSTART: settings.settings_at_start = !settings.settings_at_start; break;
 	case R_SPEED:
@@ -372,6 +426,28 @@ static void change(Row *r, int dir)
 	}
 	settings_save();
 	session_apply_settings();
+}
+
+/* a click at X on a slider's bar: the volume to the nearest ten, the speed to the nearest stop */
+static void slide(const Row *r, int x)
+{
+	int last = r->id == R_GAMESPEED ? NSPEEDS - 1 : 10, i = ((x - BAR_X) * last + BAR_W / 2) / BAR_W;
+	i = i < 0 ? 0 : i > last ? last : i;
+	switch (r->id) {
+	case R_VOLUME: settings.volume = i * 10; break;
+	case R_MUSICVOL: settings.music_volume = i * 10; break;
+	case R_GAMESPEED: settings.game_speed = game_speeds[i]; break;
+	}
+	settings_save();
+	session_apply_settings();
+}
+
+static void draw_bar(uint8_t *fb, int y, int percent, int selected)
+{
+	int x = percent * (BAR_W - 4) / 100;
+	fill(fb, BAR_X, y + 2, BAR_W, 3, selected ? c_dark : c_mid);
+	fill(fb, BAR_X, y + 2, x, 3, selected ? c_hilite : c_light);
+	fill(fb, BAR_X + x, y, 4, 7, c_white);
 }
 
 static void draw(uint8_t *fb, uint8_t *pal)
@@ -421,6 +497,8 @@ static void draw(uint8_t *fb, uint8_t *pal)
 			fill(fb, 2, y - 2, 316, 12, c_mid);
 		put_text(fb, 8, y, rows[i].label, rows[i].kind == 2 ? c_light : c_white, 22);
 		put_text(fb, 8 + 23 * 8, y, rows[i].value, i == row ? c_hilite : c_light, 15);
+		if (rows[i].bar)
+			draw_bar(fb, y, rows[i].bar - 1, i == row);
 	}
 	if (n > VIS_ROWS) {	/* which rows are shown, under the last */
 		char more[24];
@@ -509,7 +587,9 @@ static void handle_click(int16_t mx, int16_t my)
 		int y = 36 + (i - top) * 12;
 		if (my >= y - 2 && my < y + 10) {
 			row = i;
-			if (rows[i].kind != 2)
+			if (rows[i].bar && mx >= BAR_X - 4)
+				slide(&rows[i], mx);
+			else if (rows[i].kind != 2)
 				change(&rows[i], 0);
 		}
 	}

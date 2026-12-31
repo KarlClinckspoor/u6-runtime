@@ -24,6 +24,7 @@ void settings_defaults(void)
 	settings.recording = 1;
 	settings.journey = 1;
 	settings.settings_at_start = 0;
+	settings.game_speed = 100;
 }
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -77,6 +78,9 @@ int settings_load(const char *home)
 		else if (!strcmp(line, "recording")) settings.recording = atoi(v) != 0;
 		else if (!strcmp(line, "journey")) settings.journey = atoi(v) != 0;
 		else if (!strcmp(line, "settings-at-start")) settings.settings_at_start = atoi(v) != 0;
+		else if (!strcmp(line, "game-speed")) settings.game_speed = clampi(atoi(v), GAME_SPEED_MIN, GAME_SPEED_MAX);
+		else if (!strcmp(line, "idle-normal")) settings.idle_normal = atoi(v) != 0;
+		else if (!strcmp(line, "wake-on-key")) settings.wake_on_key = atoi(v) != 0;
 		else if (!strcmp(line, "data")) snprintf(settings.data, sizeof settings.data, "%s", v);
 		else if (!strcmp(line, "fixes")) snprintf(settings.fixes, sizeof settings.fixes, "%s", v);
 		else if (!strcmp(line, "enhance")) snprintf(settings.enhance, sizeof settings.enhance, "%s", v);
@@ -103,6 +107,12 @@ void settings_save(void)
 		settings.settings_at_start, settings.data);
 	if (rt_game.journey_help)
 		fprintf(f, "journey=%d\n", settings.journey);
+	if (rt_game.game_speed_help)
+		fprintf(f, "game-speed=%d\n", settings.game_speed);
+	if (rt_game.idle_pace_help)
+		fprintf(f, "idle-normal=%d\n", settings.idle_normal);
+	if (rt_game.wake_key_help)
+		fprintf(f, "wake-on-key=%d\n", settings.wake_on_key);
 	/* fixes= (port/sys/fixes.h, docs/port/FIXES.md): none unless the player writes it */
 	fprintf(f, "fixes=%s\nenhance=%s\n", settings.fixes, settings.enhance);
 	fclose(f);
