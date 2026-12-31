@@ -152,12 +152,22 @@ void plat_audio_unlock(void)
 }
 
 /* ---- video ---- */
-static void make_window(void)
+/* the window's size that the settings ask for, and the one they last gave it: in between, the
+ * player may have resized the window by hand, which only another scale or aspect undoes */
+static int sized_w, sized_h;
+
+static void wanted_size(int *w, int *h)
 {
 	int s = cfg.scale < 1 ? 3 : (cfg.scale > 8 ? 8 : cfg.scale);
-	int h = cfg.aspect ? 240 : 200;
+	*w = 320 * s;
+	*h = (cfg.aspect ? 240 : 200) * s;
+}
+
+static void make_window(void)
+{
+	wanted_size(&sized_w, &sized_h);
 	win = SDL_CreateWindow(cfg.title ? cfg.title : rt_game.title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-		320 * s, h * s, SDL_WINDOW_RESIZABLE | (cfg.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
+		sized_w, sized_h, SDL_WINDOW_RESIZABLE | (cfg.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
 	if (!win)
 		plat_fatal(SDL_GetError());
 	ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
@@ -171,14 +181,19 @@ static void make_window(void)
 
 void plat_apply_config(const PlatConfig *c)
 {
-	int s;
+	int w, h;
 	cfg = *c;
 	if (headless || !win)
 		return;
 	SDL_SetWindowFullscreen(win, cfg.fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
-	if (!cfg.fullscreen) {
-		s = cfg.scale < 1 ? 3 : (cfg.scale > 8 ? 8 : cfg.scale);
-		SDL_SetWindowSize(win, 320 * s, (cfg.aspect ? 240 : 200) * s);
+	/* the size only when it is another one: a change of the volume, say, leaves a window resized by
+	 * hand alone, and out of fullscreen SDL gives back the size it had. A scale or aspect chosen in
+	 * fullscreen waits until then */
+	wanted_size(&w, &h);
+	if (!cfg.fullscreen && (w != sized_w || h != sized_h)) {
+		SDL_SetWindowSize(win, w, h);
+		sized_w = w;
+		sized_h = h;
 	}
 	dirty = 1;
 }

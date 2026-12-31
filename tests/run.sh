@@ -1,5 +1,5 @@
 #!/bin/sh
-# tests/run.sh [GAME_REPOSITORY ...]: the runtime's own tests, which need neither SDL nor a game.
+# tests/run.sh [GAME_REPOSITORY ...]: the runtime's own tests, which need no game, and only the last of them SDL.
 # settings_test.c with 32 flags of the longest names, without and with the game speed's rows, then with the fixes table of each game given
 # (its port/sys/fixes.c, or a game the runtime is a submodule of: tests/run.sh ..).
 set -e
@@ -21,3 +21,11 @@ for g in "$@"; do
 	g=$(cd "$g" && pwd)
 	build "$(basename "$g")" -DGAME_FIXES -I"$rt/sys" -I"$rt" "$g/port/sys/fixes.c"
 done
+# the window (window_test.c), without showing one; WINDOW_DRIVER=x11 on a virtual display tries a real one
+if pkg-config --exists sdl2 2>/dev/null; then
+	${CC:-cc} -std=gnu11 -g -Wall -Wextra -fsigned-char -fwrapv -o "$tmp/window" "$here/window_test.c" "$rt/platform/speaker.c" \
+		$(pkg-config --cflags --libs sdl2)
+	SDL_VIDEODRIVER=${WINDOW_DRIVER:-dummy} "$tmp/window"
+else
+	echo "window_test: not run (no SDL2)"
+fi

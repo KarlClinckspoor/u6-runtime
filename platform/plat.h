@@ -39,7 +39,9 @@ typedef struct PlatConfig {
 /* 0 on success. With cfg->hidden the headless backend is used whatever was linked. */
 int plat_init(const PlatConfig *cfg);
 void plat_shutdown(void);
-/* Applies display settings (scale, fullscreen, aspect, integer scaling) at once. */
+/* Applies display settings (scale, fullscreen, aspect, integer scaling) at once. The window gets
+ * the scale's size only when the scale or the aspect is another one than before, so a size the
+ * player gave it by hand stays through any other change. */
 void plat_apply_config(const PlatConfig *cfg);
 /* Called when the player changes fullscreen with Alt+Enter, with the new state: the settings
  * keep it (overlay_init), or the next plat_apply_config would put the old one back. */
