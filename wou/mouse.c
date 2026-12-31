@@ -72,6 +72,7 @@ void wou_mouse_poll(void)
 	wou_mouse_regs[2] = (int16_t)lb;
 }
 
+static int served;                /* the game has looked at the mouse since a click ended a wait */
 static struct tMouse *pMouse;     /* _pMouse, D_2FB4 */
 static int16_t nMouseSem;         /* _nMouseSem, D_2FB6 */
 static uint16_t lastX;            /* D_2FBA */
@@ -149,6 +150,7 @@ int MOUSE_SERVE(void)
 
 	if (!m || !m->installed)
 		return 0;
+	served = 1;
 	plat_pump();
 	rp_mouse();                     /* x, y: polled (wou_mouse_poll), or replayed */
 	b = (uint16_t)rp_mbuttons();    /* the buttons */
@@ -171,6 +173,25 @@ int MOUSE_SERVE(void)
 	if (m->onMove)
 		m->onMove();
 	MOUSE_SHOW();
+	return 1;
+}
+
+/* What ends a wait for the next frame (kbd.c): a key in the buffer, or a button down that the last
+ * MOUSE_SERVE did not see. It takes nothing: the game's own next look finds it. One click ends one
+ * wait until the game looks at the mouse again (it may play without it). */
+int osi_input_waits(void)
+{
+	int16_t x, y;
+	uint16_t b;
+
+	if (plat_key_available())
+		return 1;
+	if (!served)
+		return 0;
+	plat_mouse_state(&x, &y, &b);
+	if (!(b & ~(lastL | lastR) & 3))
+		return 0;
+	served = 0;
 	return 1;
 }
 

@@ -200,36 +200,43 @@ typedef struct Row {
 static const int game_speeds[] = {100, 125, 150, 200, 300, 400, 600, 800};
 #define NSPEEDS ((int)(sizeof game_speeds / sizeof *game_speeds))
 
-/* the stop nearest to the speed set (one written by hand may be none of them) */
-static int speed_stop(void)
+/* the Map animation limit's, in frames a second; no limit (0 in the settings), the fastest, is the
+   last, so that to the right is always faster */
+#define NO_LIMIT 1000
+static const int map_limits[] = {10, 15, 20, 25, 30, 40, 50, 60, 70, NO_LIMIT};
+#define NLIMITS ((int)(sizeof map_limits / sizeof *map_limits))
+static int limit_now(void) { return settings.map_limit ? settings.map_limit : NO_LIMIT; }
+
+/* the one of N STOPS nearest to V (one written by hand may be none of them) */
+static int stop_near(const int *stops, int n, int v)
 {
 	int i, best = 0;
-	for (i = 1; i < NSPEEDS; i++)
-		if (abs(game_speeds[i] - settings.game_speed) < abs(game_speeds[best] - settings.game_speed))
+	for (i = 1; i < n; i++)
+		if (abs(stops[i] - v) < abs(stops[best] - v))
 			best = i;
 	return best;
 }
 
-/* the next stop above (dir 1) or below (-1) the speed set, or the end one; Enter (0): the next
-   above, and from the last back to the first, as the volumes do */
-static void step_speed(int dir)
+/* the next stop above (dir 1) or below (-1) V, or the end one; Enter (0): the next above, and from
+   the last back to the first, as the volumes do */
+static int step_stop(const int *stops, int n, int v, int dir)
 {
 	int i;
 	if (dir < 0) {
-		for (i = NSPEEDS - 1; i > 0 && game_speeds[i] >= settings.game_speed; i--)
+		for (i = n - 1; i > 0 && stops[i] >= v; i--)
 			;
 	} else {
-		for (i = 0; i < NSPEEDS && game_speeds[i] <= settings.game_speed; i++)
+		for (i = 0; i < n && stops[i] <= v; i++)
 			;
-		if (i == NSPEEDS)
-			i = dir ? NSPEEDS - 1 : 0;
+		if (i == n)
+			i = dir ? n - 1 : 0;
 	}
-	settings.game_speed = game_speeds[i];
+	return stops[i];
 }
 
 enum {
 	R_FULLSCREEN, R_SCALE, R_ASPECT, R_INTEGER, R_SOUND, R_VOLUME, R_MUSIC, R_MUSICVOL, R_STARTMENU, R_FOLDER, R_RECORDING,
-	R_JOURNEY, R_GAMESPEED, R_IDLEPACE, R_WAKEKEY, R_MAP, R_ATSTART, R_NEWGAME, R_VERSION, R_STATUS, R_SPEED, R_TAKEOVER, R_REC0,
+	R_JOURNEY, R_GAMESPEED, R_IDLEPACE, R_WAKEKEY, R_MAPLIMIT, R_MAP, R_ATSTART, R_NEWGAME, R_VERSION, R_STATUS, R_SPEED, R_TAKEOVER, R_REC0,
 	R_ALLFIXES = R_REC0 + MENU_RECS, R_ALLENH, R_FLAG0	/* R_FLAG0 + i: flag i of fixes.h */
 };
 
@@ -321,12 +328,20 @@ static int build_rows(Row *rows)
 		if (rt_game.game_speed_help) {
 			snprintf(buf, sizeof buf, "%d%%", settings.game_speed);
 			ROW("Game speed", buf, rt_game.game_speed_help, 0, R_GAMESPEED);
-			SLIDER(speed_stop() * 100 / (NSPEEDS - 1));
+			SLIDER(stop_near(game_speeds, NSPEEDS, settings.game_speed) * 100 / (NSPEEDS - 1));
 		}
 		if (rt_game.idle_pace_help)
 			ROW("Idle at normal pace", settings.idle_normal ? "On" : "Off", rt_game.idle_pace_help, 0, R_IDLEPACE);
 		if (rt_game.wake_key_help)
 			ROW("Wake on key", settings.wake_on_key ? "On" : "Off", rt_game.wake_key_help, 0, R_WAKEKEY);
+		if (rt_game.map_limit_help) {
+			if (settings.map_limit)
+				snprintf(buf, sizeof buf, "%d/s", settings.map_limit);
+			else
+				snprintf(buf, sizeof buf, "Off");
+			ROW("Map animation limit", buf, rt_game.map_limit_help, 0, R_MAPLIMIT);
+			SLIDER(stop_near(map_limits, NLIMITS, limit_now()) * 100 / (NLIMITS - 1));
+		}
 		snprintf(tail, sizeof tail, "%s%s", len > 15 ? ".." : "", len > 15 ? d + len - 13 : d);
 		ROW("Game folder", tail, rt_game.folder_help, 2, R_FOLDER);
 		ROW("Record sessions", settings.recording ? "On" : "Off", rt_game.recording_help ? rt_game.recording_help
@@ -387,7 +402,8 @@ static void change(Row *r, int dir)
 	case R_STARTMENU: settings.start_menu = !settings.start_menu; break;
 	case R_RECORDING: settings.recording = !settings.recording; break;
 	case R_JOURNEY: settings.journey = !settings.journey; break;
-	case R_GAMESPEED: step_speed(dir); break;
+	case R_GAMESPEED: settings.game_speed = step_stop(game_speeds, NSPEEDS, settings.game_speed, dir); break;
+	case R_MAPLIMIT: settings.map_limit = step_stop(map_limits, NLIMITS, limit_now(), dir) % NO_LIMIT; break;
 	case R_IDLEPACE: settings.idle_normal = !settings.idle_normal; break;
 	case R_WAKEKEY: settings.wake_on_key = !settings.wake_on_key; break;
 	case R_MAP: map_opened = rt_game.open_map() == 0 ? 1 : -1; return;
@@ -432,15 +448,16 @@ static void change(Row *r, int dir)
 	session_apply_settings();
 }
 
-/* a click at X on a slider's bar: the volume to the nearest ten, the speed to the nearest stop */
+/* a click at X on a slider's bar: the volume to the nearest ten, the others to the nearest stop */
 static void slide(const Row *r, int x)
 {
-	int last = r->id == R_GAMESPEED ? NSPEEDS - 1 : 10, i = ((x - BAR_X) * last + BAR_W / 2) / BAR_W;
+	int last = r->id == R_GAMESPEED ? NSPEEDS - 1 : r->id == R_MAPLIMIT ? NLIMITS - 1 : 10, i = ((x - BAR_X) * last + BAR_W / 2) / BAR_W;
 	i = i < 0 ? 0 : i > last ? last : i;
 	switch (r->id) {
 	case R_VOLUME: settings.volume = i * 10; break;
 	case R_MUSICVOL: settings.music_volume = i * 10; break;
 	case R_GAMESPEED: settings.game_speed = game_speeds[i]; break;
+	case R_MAPLIMIT: settings.map_limit = map_limits[i] % NO_LIMIT; break;
 	}
 	settings_save();
 	session_apply_settings();

@@ -177,6 +177,15 @@ void osi_set_replay(int on);
 /* how fast a replay plays: 1, 2, 4, 8 times its own pace, or 0 as fast as the host can */
 void osi_set_replay_speed(int speed);
 int osi_replay_speed(void);
+/* The pace settings (F11), live play's only: a replay has its own speed.
+ * osi_set_map_limit: the idle map's frames a second at most, 0 no limit (kbd.c: a keyboard poll that
+ * finds no key waits until the next frame is due; a key or a click ends the wait).
+ * osi_set_game_speed: percent, 100 the original's: OSI_gameDelay(n) is TimerDelay(n) that much shorter
+ * (pit.c). The game calls it for its fixed waits, not for those that make or time a sound. */
+void osi_set_map_limit(int fps);
+void osi_set_game_speed(int percent);
+void OSI_gameDelay(uint32_t n);
+int osi_input_waits(void);          /* a key, or a click the game has not seen yet (mouse.c) */
 /* The live tick count (U.EXE's part, which no replay covers). */
 uint32_t osi_ticks_live(void);
 

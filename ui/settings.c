@@ -82,6 +82,7 @@ int settings_load(const char *home)
 		else if (!strcmp(line, "game-speed")) settings.game_speed = clampi(atoi(v), GAME_SPEED_MIN, GAME_SPEED_MAX);
 		else if (!strcmp(line, "idle-normal")) settings.idle_normal = atoi(v) != 0;
 		else if (!strcmp(line, "wake-on-key")) settings.wake_on_key = atoi(v) != 0;
+		else if (!strcmp(line, "map-limit")) settings.map_limit = atoi(v) <= 0 ? 0 : clampi(atoi(v), MAP_LIMIT_MIN, MAP_LIMIT_MAX);
 		else if (!strcmp(line, "data")) snprintf(settings.data, sizeof settings.data, "%s", v);
 		else if (!strcmp(line, "fixes")) snprintf(settings.fixes, sizeof settings.fixes, "%s", v);
 		else if (!strcmp(line, "enhance")) snprintf(settings.enhance, sizeof settings.enhance, "%s", v);
@@ -119,6 +120,8 @@ void settings_save(void)
 		fprintf(f, "idle-normal=%d\n", settings.idle_normal);
 	if (rt_game.wake_key_help)
 		fprintf(f, "wake-on-key=%d\n", settings.wake_on_key);
+	if (rt_game.map_limit_help)
+		fprintf(f, "map-limit=%d\n", settings.map_limit);
 	/* fixes= (port/sys/fixes.h, docs/port/FIXES.md): none unless the player writes it */
 	fprintf(f, "fixes=%s\nenhance=%s\n", settings.fixes, settings.enhance);
 	bad = ferror(f);

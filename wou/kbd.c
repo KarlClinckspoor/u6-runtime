@@ -114,12 +114,48 @@ static int kbd_translate(uint16_t ax)
 	return al;
 }
 
+/* ---- the map animation limit (F11, osi_set_map_limit) ----
+ * GAME.EXE draws a frame of the idle map, polls the keyboard and starts again, as fast as the PC can.
+ * With a limit, a poll that finds no key first waits until the next frame is due. A key that comes
+ * meanwhile ends the wait and is this poll's; a click ends it too, and the game's next look at the
+ * mouse finds it. How long a poll took is not recorded, so a session replays the same at any limit. */
+#define FRAME_POLL_MS 3
+static int map_limit;
+static uint64_t frame_due;      /* in us, on the plat_ms clock */
+
+void osi_set_map_limit(int fps)
+{
+	map_limit = fps < 0 ? 0 : fps;
+}
+
+static void frame_wait(void)
+{
+	uint64_t now = (uint64_t)plat_ms() * 1000u;
+
+	if (frame_due < now || frame_due > now + 1000000u / (unsigned)map_limit)
+		frame_due = now;        /* the game was busy since the last frame, or a new limit */
+	/* (looked at each time: the settings screen may open during the wait) */
+	while (map_limit && now < frame_due && !plat_quit_requested() && !osi_input_waits()) {
+		uint32_t left = (uint32_t)((frame_due - now + 999u) / 1000u);
+		plat_sleep_ms(left > FRAME_POLL_MS ? FRAME_POLL_MS : left);
+		plat_pump();
+		now = (uint64_t)plat_ms() * 1000u;
+	}
+	if (map_limit)
+		frame_due += 1000000u / (unsigned)map_limit;
+}
+
 int KBD_GetKey(int keepLastOnly)
 {
 	uint16_t ax;
 
 	plat_pump();
 	ax = osi_replaying() ? 0 : kbd_live((uint16_t)keepLastOnly != 0);
+	if (!ax && map_limit && !osi_replaying()) {
+		frame_wait();
+		if (!feed)              /* (--feed counts the polls: the game's own only) */
+			ax = kbd_live((uint16_t)keepLastOnly != 0);
+	}
 	osi_poll_idle(ax != 0);
 	return kbd_translate(ax);
 }

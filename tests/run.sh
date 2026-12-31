@@ -26,6 +26,10 @@ ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Wno-format-truncation -fsigned-char -fwra
 	-o "$tmp/files" "$here/files_test.c" "$rt/sys/dosfs.c" "$rt/platform/hostfs.c"
 mkdir "$tmp/files.home"
 TMPDIR="$tmp" "$tmp/files" "$tmp/files.home"
+# the Worlds of Ultima layer's pace settings (pace_test.c)
+${CC:-cc} -std=gnu11 -g -Wall -Wextra -fsigned-char -fwrapv -fsanitize=address,undefined -fno-sanitize-recover=all -I"$rt/wou" -I"$rt/platform" -I"$rt/include" \
+	-o "$tmp/pace_test" "$here/pace_test.c" "$rt/wou/kbd.c" "$rt/wou/timer.c" "$rt/wou/pit.c"
+"$tmp/pace_test"
 # the window (window_test.c), without showing one; WINDOW_DRIVER=x11 on a virtual display tries a real one
 if pkg-config --exists sdl2 2>/dev/null; then
 	${CC:-cc} -std=gnu11 -g -Wall -Wextra -fsigned-char -fwrapv -o "$tmp/window" "$here/window_test.c" "$rt/platform/speaker.c" \

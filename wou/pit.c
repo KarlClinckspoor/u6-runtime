@@ -128,6 +128,19 @@ void TimerDelay(uint32_t n)
 	osi_spin_ns((uint64_t)n * 1000000000ULL / (2 * 1193182ULL));
 }
 
+/* the game's speed (osi.h) */
+static unsigned speed_pct = 100;
+
+void osi_set_game_speed(int percent)
+{
+	speed_pct = percent < 100 ? 100u : (unsigned)percent;
+}
+
+void OSI_gameDelay(uint32_t n)
+{
+	TimerDelay(osi_replaying() ? n : (uint32_t)((uint64_t)n * 100u / speed_pct));
+}
+
 void UnhookVector(int intNo)
 {
 	struct tHook **pp = &hookList, *h;
