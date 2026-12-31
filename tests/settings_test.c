@@ -199,27 +199,28 @@ static void test_sliders(const char *home)
 		settings_save();
 		CHECK(restart(home, &m) == 0 && settings.game_speed == (i == 1 ? 800 : 100), "%d by hand: %d", bad_speeds[i], settings.game_speed);
 	}
-	/* the map animation limit: Off, the default, is the last stop, and 0 in the file */
+	/* the map animation limit: Off, the default, is the first stop, and 0 in the file */
 	{
-		static const int limits[] = {10, 15, 20, 25, 30, 40, 50, 60, 70, 0};
+		static const int limits[] = {0, 10, 15, 20, 25, 30, 40, 50, 60, 70};
 		r = find_row(TAB_GAME, R_MAPLIMIT);
-		CHECK(r && r->bar == 101 && !strcmp(r->value, "Off") && settings.map_limit == 0, "the limit's row at first");
-		handle_key(0x4D00);
-		CHECK(settings.map_limit == 0, "right of Off: %d", settings.map_limit);
-		for (i = 8; i >= 0; i--) {
-			handle_key(0x4B00);
-			CHECK(restart(home, &m) == 0 && settings.map_limit == limits[i], "down to %d: %d", limits[i], settings.map_limit);
-			CHECK(find_row(TAB_GAME, R_MAPLIMIT)->bar == 1 + i * 100 / 9, "the bar at %d", limits[i]);
-		}
-		CHECK(!strcmp(find_row(TAB_GAME, R_MAPLIMIT)->value, "10/s"), "its value");
+		CHECK(r && r->bar == 1 && !strcmp(r->value, "Off") && settings.map_limit == 0, "the limit's row at first");
 		handle_key(0x4B00);
-		CHECK(settings.map_limit == 10, "left of 10: %d", settings.map_limit);
+		CHECK(settings.map_limit == 0, "left of Off: %d", settings.map_limit);
 		for (i = 1; i < 10; i++) {
 			handle_key(i & 1 ? 0x4D00 : 0x1C0D);
-			CHECK(settings.map_limit == limits[i], "up to %d: %d", limits[i], settings.map_limit);
+			CHECK(restart(home, &m) == 0 && settings.map_limit == limits[i], "up to %d: %d", limits[i], settings.map_limit);
+			CHECK(find_row(TAB_GAME, R_MAPLIMIT)->bar == 1 + i * 100 / 9, "the bar at %d", limits[i]);
 		}
+		CHECK(!strcmp(find_row(TAB_GAME, R_MAPLIMIT)->value, "70/s"), "its value");
+		handle_key(0x4D00);
+		CHECK(settings.map_limit == 70, "right of 70: %d", settings.map_limit);
+		for (i = 8; i >= 0; i--) {
+			handle_key(0x4B00);
+			CHECK(settings.map_limit == limits[i], "down to %d: %d", limits[i], settings.map_limit);
+		}
+		settings.map_limit = 70;
 		handle_key(0x1C0D);
-		CHECK(settings.map_limit == 10, "Enter at Off: %d", settings.map_limit);
+		CHECK(settings.map_limit == 0, "Enter at 70: %d", settings.map_limit);
 		top = 0;
 		for (i = 0; i < 10; i++) {
 			handle_click((int16_t)(BAR_X + i * BAR_W / 9), 36 + row * 12);

@@ -116,9 +116,13 @@ static int kbd_translate(uint16_t ax)
 
 /* ---- the map animation limit (F11, osi_set_map_limit) ----
  * GAME.EXE draws a frame of the idle map, polls the keyboard and starts again, as fast as the PC can.
- * With a limit, a poll that finds no key first waits until the next frame is due. A key that comes
- * meanwhile ends the wait and is this poll's; a click ends it too, and the game's next look at the
- * mouse finds it. How long a poll took is not recorded, so a session replays the same at any limit. */
+ * With a mouse it also looks at that before each of the map's 121 tiles, and osi_poll_idle sleeps
+ * 1 ms at each while the mouse rests: 7 or 8 frames a second (measured), and hundreds without a
+ * mouse, as in a run with no window.
+ * With a limit, a poll that finds no key first waits until the next frame is due, and that is the
+ * pace whether the mouse moves or not. A key that comes meanwhile ends the wait and is this poll's; a
+ * click ends it too, and the game's next look at the mouse finds it. How long a poll took is not
+ * recorded, so a session replays the same at any limit. */
 #define FRAME_POLL_MS 3
 static int map_limit;
 static uint64_t frame_due;      /* in us, on the plat_ms clock */
@@ -141,8 +145,10 @@ static void frame_wait(void)
 		plat_pump();
 		now = (uint64_t)plat_ms() * 1000u;
 	}
-	if (map_limit)
+	if (map_limit) {
 		frame_due += 1000000u / (unsigned)map_limit;
+		osi_poll_idle(1);       /* a frame's looks at the mouse need no sleep of their own */
+	}
 }
 
 int KBD_GetKey(int keepLastOnly)

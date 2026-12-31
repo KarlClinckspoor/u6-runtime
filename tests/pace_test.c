@@ -27,8 +27,11 @@ void dos_exit(int code) { (void)code; }
 static uint32_t frames(int n, uint32_t work)
 {
 	uint32_t t = clock_ms;
+	int i;
 	while (n-- > 0) {
 		CHECK(KBD_GetKey(1) == 0, "a key from nowhere");
+		for (i = 0; i < 123; i++)
+			osi_poll_idle(0);       /* MOUSE_SERVE's, a mouse at rest */
 		clock_ms += work;
 	}
 	return clock_ms - t;
@@ -41,8 +44,10 @@ int main(void)
 	unsigned i;
 
 	/* off: a poll waits for nothing (but osi_poll_idle's 1 ms, from the 200th on) */
-	t = frames(150, 0);
-	CHECK(t <= 5, "150 frames without a limit took %u ms", t);
+	t = frames(1, 0);
+	CHECK(t <= 1, "a frame without a limit took %u ms", t);
+	t = frames(10, 0);
+	CHECK(t >= 1100 && t <= 1300, "10 frames with a mouse at rest took %u ms", t);
 	/* each limit: that many frames in a second, whatever a frame takes, if it fits */
 	for (i = 0; i < sizeof limits / sizeof *limits; i++) {
 		osi_set_map_limit(limits[i]);
