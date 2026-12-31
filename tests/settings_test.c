@@ -317,10 +317,10 @@ static void test_previous_save(void)
 	CHECK(overlay_show_backup() && tab == TAB_GAME, "the screen's tab after half a save");
 	r = find_row(TAB_GAME, R_BACKUP);
 	CHECK(r && strstr(r->help, "cut short") && strlen(r->help) <= 114, "its help after half a save");
-	overlay_check_save();
+	check_save();
 	CHECK(!want_open, "the screen opens with no save that failed now");
 	saves_failed = 1;
-	overlay_check_save();
+	check_save();
 	CHECK(want_open, "the screen does not open after a save that failed");
 	want_open = can_new = have_backup = half_saved = 0;
 }

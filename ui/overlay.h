@@ -12,11 +12,9 @@ void overlay_init(const uint8_t *font);
 void overlay_run_modal(void);
 int overlay_is_open(void);
 /* After a save that did not come to its end, when there is a backup of the one before (sys/savekeep.h):
- * 1, and the screen, opened next, shows the row that brings it back. At the start: the port died in the
- * middle of a save. The game calls overlay_check_save at each turn, for a save that failed just now (a
- * full disk): the screen then opens by itself. */
+ * 1, and the screen, opened next, shows the row that brings it back. For the start: the port died in the
+ * middle of a save. (After one that fails in play, on a full disk, the screen opens by itself.) */
 int overlay_show_backup(void);
-void overlay_check_save(void);
 /* called on each round of the open screen's loop (the port's test options) */
 void overlay_set_idle_hook(void (*fn)(void));
 

@@ -680,7 +680,9 @@ int overlay_show_backup(void)
 	return 1;
 }
 
-void overlay_check_save(void)
+/* after a save that failed just now (a full disk), at the game's next look at the keyboard: its own
+ * "Disk full" question repeats for as long as the disk is, and no turn ends */
+static void check_save(void)
 {
 	if (savekeep_failed_now() && overlay_show_backup())
 		want_open = 1;
@@ -688,6 +690,7 @@ void overlay_check_save(void)
 
 void overlay_pump_hook(void)
 {
+	check_save();
 	if (want_open && !open_now)
 		overlay_run_modal();
 }

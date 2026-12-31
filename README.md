@@ -32,7 +32,7 @@ one fork per game, as Origin did with the engine itself.
   `osi_set_map_limit`, and `osi_set_game_speed` with `OSI_gameDelay` (`wou/osi.h`).
 - For the backup of the saved game (`sys/savekeep.h`): `rt_game.save_size` and `save_mark`; a call of
   `savekeep_open` once the home folder is known, for the player's own game and not for a replay; of
-  `overlay_show_backup` before the game starts and `overlay_check_save` at each turn; `session_previous_save`;
+  `overlay_show_backup` before the game starts; `session_previous_save`;
   and `savekeep_forget` in its New game.
 - The fixes' table `rt_flags`, `rt_fix_count`, `rt_flag_count` (`sys/rtfixes.h`).
 - `gamecompat.h` in its include directory: its own declarations for compat.h (drivers' entries).
