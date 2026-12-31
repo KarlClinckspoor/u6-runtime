@@ -24,8 +24,8 @@ one fork per game, as Origin did with the engine itself.
 ## What each game provides
 
 - `const RtGame rt_game` (`include/rtgame.h`): its names and the texts the runtime shows. A row it
-  gives no text for (the Hero's journey, Open in Cartographer, Game speed, Idle at normal pace,
-  Wake on key) is not shown, nor written to its settings file. The last three only set
+  gives no text for (the Version, the Hero's journey, Open in Cartographer, Game speed, Idle at
+  normal pace, Wake on key) is not shown, nor written to its settings file. The last three only set
   `settings.game_speed`, `idle_normal` and `wake_on_key`: the game's clock has to obey them, from
   its `session_apply_settings`.
 - The fixes' table `rt_flags`, `rt_fix_count`, `rt_flag_count` (`sys/rtfixes.h`).

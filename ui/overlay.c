@@ -229,7 +229,7 @@ static void step_speed(int dir)
 
 enum {
 	R_FULLSCREEN, R_SCALE, R_ASPECT, R_INTEGER, R_SOUND, R_VOLUME, R_MUSIC, R_MUSICVOL, R_STARTMENU, R_FOLDER, R_RECORDING,
-	R_JOURNEY, R_GAMESPEED, R_IDLEPACE, R_WAKEKEY, R_MAP, R_ATSTART, R_NEWGAME, R_STATUS, R_SPEED, R_TAKEOVER, R_REC0,
+	R_JOURNEY, R_GAMESPEED, R_IDLEPACE, R_WAKEKEY, R_MAP, R_ATSTART, R_NEWGAME, R_VERSION, R_STATUS, R_SPEED, R_TAKEOVER, R_REC0,
 	R_ALLFIXES = R_REC0 + MENU_RECS, R_ALLENH, R_FLAG0	/* R_FLAG0 + i: flag i of fixes.h */
 };
 
@@ -301,6 +301,8 @@ static int build_rows(Row *rows)
 		ROW("Window scale", buf, "The window's size as a multiple of 320x200.", 0, R_SCALE);
 		ROW("4:3 aspect", settings.aspect ? "On" : "Off", "Shows the 200 lines as 240, as on a 4:3 CRT; off gives square pixels.", 0, R_ASPECT);
 		ROW("Whole-number scaling", settings.integer_scale ? "On" : "Off", "Scales by whole multiples only; off scales freely to fit.", 0, R_INTEGER);
+		if (rt_game.version)	/* on the tab the screen opens with */
+			ROW("Version", rt_game.version, "This port's version: name it when you report a bug.", 2, R_VERSION);
 		break;
 	case TAB_SOUND:
 		ROW("Sound effects", settings.sound ? "On" : "Off", "The PC speaker effects.", 0, R_SOUND);

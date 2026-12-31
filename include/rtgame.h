@@ -26,6 +26,8 @@ typedef struct RtGame {
 	const char *game_speed_help; /* the Game speed slider: settings.game_speed, game-speed= */
 	const char *idle_pace_help;  /* Idle at normal pace: settings.idle_normal, idle-normal= */
 	const char *wake_key_help;   /* Wake on key: settings.wake_on_key, wake-on-key= */
+	const char *version;         /* the port's version, as the settings screen's Version row (Display tab)
+	                              * shows it, at most 15 characters; 0: no such row */
 } RtGame;
 
 extern const RtGame rt_game;

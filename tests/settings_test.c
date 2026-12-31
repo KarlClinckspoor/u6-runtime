@@ -2,7 +2,7 @@
  * of a kind on, each one turned off in turn by the screen's own code is saved, read back as the
  * next start reads it, and must be all but that one. Also the lists older versions wrote, the ones
  * they cut short included, and the screen's own letters. And the sliders: the volumes and, with
- * -DPACE (a game that has them), the game speed and the two rows beside it.
+ * -DPACE (a game that has them), the game speed and the two rows beside it, and the version's row.
  *
  *   settings_test HOME [FB]     HOME: a scratch folder; FB: the screen drawn with no game font is
  *                               written there, 320x200 as a .ppm
@@ -14,7 +14,8 @@ const RtGame rt_game = {.name = "test", .cfg_file = "test.cfg", .cfg_heading = "
 	.folder_help = "The game's folder.", .start_menu_help = "Starts with the menu.", .fixes_doc = "FIXES.md",
 	.journey_help = "Logs the journey.",
 #ifdef PACE	/* a game whose clock obeys the pace settings; without them, one that has not the rows */
-	.game_speed_help = "Speed.", .idle_pace_help = "Idle.", .wake_key_help = "Wake."
+	.game_speed_help = "Speed.", .idle_pace_help = "Idle.", .wake_key_help = "Wake.",
+	.version = "1.2 beta 3"
 #endif
 	};
 
@@ -206,6 +207,27 @@ static void test_sliders(const char *home)
 #endif
 }
 
+/* the version's row: the game's text, which no key or click changes; none without one */
+static void test_version(const char *home)
+{
+	Row *r = find_row(TAB_DISPLAY, R_VERSION);
+#ifndef PACE
+	CHECK(!r, "a game without a version shows its row");
+	(void)home;
+#else
+	uint32_t m;
+	int n0 = applied;
+	CHECK(r && !strcmp(r->label, "Version") && !strcmp(r->value, "1.2 beta 3"), "the version's row");
+	top = 0;
+	handle_key(0x4D00);
+	handle_key(0x4B00);
+	handle_key(0x1C0D);
+	handle_click(20, (int16_t)(36 + row * 12));
+	CHECK(applied == n0 && find_row(TAB_DISPLAY, R_VERSION), "the version's row does something");
+	CHECK(restart(home, &m) == 0 && !cfg_line(home, "version"), "the version is in the settings file");
+#endif
+}
+
 int main(int argc, char **argv)
 {
 	const char *home = argc > 1 ? argv[1] : ".";
@@ -318,6 +340,7 @@ int main(int argc, char **argv)
 		CHECK(settings.fullscreen == i, "a change of volume puts fullscreen back to %d", !i);
 	}
 	test_sliders(home);
+	test_version(home);
 
 	printf("%s: %d fixes, %d enhancements, %d lists older versions cut; %s\n", argv[0], rt_fix_count, rt_flag_count - rt_fix_count, cuts,
 		bad ? "FAILED" : "ok");
