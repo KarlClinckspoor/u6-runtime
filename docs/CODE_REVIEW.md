@@ -107,7 +107,8 @@ stops a program at every step of a save, of the copy and of going back.
 **RT-021. Keyboards other than US.** The port turns keys into the BIOS's codes itself, with a US keyboard's
 shifted characters, and drops keys that a US keyboard does not have. On a Brazilian ABNT2 keyboard, for one,
 the `/ ?` key gives nothing, and Shift with a digit gives the US character. Letters are right on any
-layout. SDL's text events would solve it, but they arrive apart from the key's own event and would change
+layout. A command can have another key (`ui/keymap.c`), but typed text is as before: a known limit of 1.2.
+SDL's text events would solve it, but they arrive apart from the key's own event and would change
 what a recording holds for such a key.
 
 **RT-022. The list of deleted files** belongs to the home folder, not to a game folder. A player who

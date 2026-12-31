@@ -30,6 +30,7 @@ typedef struct Settings {
 	 * settings screen writes all the others out (tests/settings_test.c) */
 	char fixes[1024];       /* the fixes of the original's faults (rtfixes.h): "" none, all, or names */
 	char enhance[1024];     /* the enhancements (rtfixes.h): "" none, all, or names */
+	char keys[1024];        /* the commands' keys the player changed (keymap.h): "" none */
 } Settings;
 
 extern Settings settings;

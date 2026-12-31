@@ -3,7 +3,11 @@
  * moves it, and a little each look at it, or a busy wait would never end. */
 #include "osi.h"
 #include "plat.h"
+#include "../include/rtgame.h"
+#include "../ui/keymap.h"
 #include <stdio.h>
+
+const RtGame rt_game = {.name = "test"};
 
 void TimerDelay(uint32_t n);	/* pit.c */
 
@@ -37,12 +41,23 @@ static uint32_t frames(int n, uint32_t work)
 	return clock_ms - t;
 }
 
+/* the settings screen's reading of a key (keymap_code) is the game's, a letter in upper case */
+static void same_codes(void)
+{
+	unsigned w;
+	for (w = 0; w < 0x10000; w++) {
+		int c = osi_kbd_translate((uint16_t)w);
+		CHECK(keymap_code((uint16_t)w) == (c >= 'a' && c <= 'z' ? c - 32 : c), "the key %04X", w);
+	}
+}
+
 int main(void)
 {
 	static const int limits[] = {10, 15, 20, 25, 30, 40, 50, 60, 70};
 	uint32_t t, d;
 	unsigned i;
 
+	same_codes();
 	/* off: a poll waits for nothing (but osi_poll_idle's 1 ms, from the 200th on) */
 	t = frames(1, 0);
 	CHECK(t <= 1, "a frame without a limit took %u ms", t);

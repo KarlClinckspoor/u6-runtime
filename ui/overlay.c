@@ -17,6 +17,7 @@
 #include "../platform/plat.h"
 #include "../sys/rtfixes.h"
 #include "../sys/savekeep.h"
+#include "keymap.h"
 #include "../include/rtgame.h"
 
 #include <stdio.h>
@@ -32,7 +33,7 @@ static int tab_width(int i) { return (int)strlen(tab_names[i]) * 8 + 4; }
 
 /* the rows: at most MAX_ROWS in a tab, VIS_ROWS shown from row `top` (the list scrolls with the
    selected row; the Fixes tab has more than fit above the help) */
-#define MAX_ROWS (RT_FLAG_MAX + 1)	/* every flag, and the row that turns them all on or off */
+#define MAX_ROWS 100	/* the Keys page: every command (keymap.c has at most 96) and the two rows before them */
 #define VIS_ROWS 10
 static int top;
 
@@ -43,6 +44,11 @@ static char rec_names[MENU_RECS][64];
 static int nrec;
 static int confirm_new;	/* the New game row was chosen once: the next Enter does it */
 static int confirm_back;	/* the same for the Previous save row */
+/* the Keys page, in the Game tab's place: the game's commands and their keys (keymap.h) */
+static int keys_page;
+static int confirm_keys;	/* its Original keys row was chosen once */
+static int capture = -1;	/* the command that gets the next key pressed */
+static char note[160];		/* what the last key did, in the help's place until the next one */
 static int map_opened;	/* the Open in Cartographer row was chosen: 1 opened, -1 it could not be */
 
 /* colours, found in the game's palette at each draw */
@@ -51,6 +57,9 @@ static uint8_t dim_map[256];
 static uint8_t last_pal[768];
 
 static int key_queue[16], kq_head, kq_tail;
+#define KQ_UNREADABLE 0x10000	/* a key the game gets no word for */
+#define KQ_REPEAT 0x20000	/* Enter, held down */
+static int enter_down;
 
 static void (*idle_hook)(void);
 
@@ -59,6 +68,9 @@ void overlay_set_idle_hook(void (*fn)(void)) { idle_hook = fn; }
 
 static int key_hook(uint16_t bios_key, int down)
 {
+	int repeat = down && enter_down && bios_key >> 8 == 0x1C;
+	if (bios_key >> 8 == 0x1C)
+		enter_down = down;
 	if (!down)
 		return open_now;
 	if ((bios_key >> 8) == 0x57) {	/* F11 */
@@ -71,7 +83,7 @@ static int key_hook(uint16_t bios_key, int down)
 	if (!open_now)
 		return 0;
 	if ((kq_tail + 1) % 16 != kq_head) {
-		key_queue[kq_tail] = bios_key;
+		key_queue[kq_tail] = bios_key | (plat_key_is_readable() ? 0 : KQ_UNREADABLE) | (repeat ? KQ_REPEAT : 0);
 		kq_tail = (kq_tail + 1) % 16;
 	}
 	return 1;
@@ -235,8 +247,9 @@ static int step_stop(const int *stops, int n, int v, int dir)
 
 enum {
 	R_FULLSCREEN, R_SCALE, R_ASPECT, R_INTEGER, R_SOUND, R_VOLUME, R_MUSIC, R_MUSICVOL, R_STARTMENU, R_FOLDER, R_RECORDING,
-	R_JOURNEY, R_GAMESPEED, R_IDLEPACE, R_WAKEKEY, R_MAPLIMIT, R_MAP, R_ATSTART, R_BACKUP, R_NEWGAME, R_VERSION, R_STATUS, R_SPEED, R_TAKEOVER, R_REC0,
-	R_ALLFIXES = R_REC0 + MENU_RECS, R_ALLENH, R_FLAG0	/* R_FLAG0 + i: flag i of fixes.h */
+	R_JOURNEY, R_GAMESPEED, R_IDLEPACE, R_WAKEKEY, R_MAPLIMIT, R_MAP, R_ATSTART, R_KEYS, R_BACKUP, R_NEWGAME, R_VERSION, R_STATUS, R_SPEED, R_TAKEOVER, R_REC0,
+	R_ALLFIXES = R_REC0 + MENU_RECS, R_ALLENH, R_FLAG0,	/* R_FLAG0 + i: flag i of fixes.h */
+	R_KEYSBACK = R_FLAG0 + RT_FLAG_MAX, R_KEYSRESET, R_COMMAND0	/* + i: command i of rt_game.commands */
 };
 
 /* the flags the settings file chooses (what the next start gets, without --fixes/--enhance) */
@@ -293,6 +306,65 @@ static int flag_rows(Row *rows, int n, int kind)
 	return n;
 }
 
+static int build_rows(Row *rows);
+
+/* the Keys page's rows */
+static int key_rows(Row *rows)
+{
+	static char help[120];
+	int i, n = 0, count = keymap_count();
+#define ROW(l, v, h, k, i_) do { snprintf(rows[n].label, 40, "%s", l); snprintf(rows[n].value, 40, "%s", v); \
+	rows[n].help = h; rows[n].kind = k; rows[n].id = i_; rows[n].bar = 0; n++; } while (0)
+	char buf[40];
+	ROW("Back to the Game tab", "<", "Also Esc.", 1, R_KEYSBACK);
+	snprintf(buf, sizeof buf, keymap_changed() ? "%d changed" : "In use", keymap_changed());
+	ROW("Original keys", confirm_keys ? "Sure? Enter" : buf, "Every command gets the original game's key again.", 1, R_KEYSRESET);
+	for (i = 0; i < count && n < MAX_ROWS; i++) {
+		const char *h = "Enter, then press the new key. If another command has that key, the two are swapped.";
+		if (capture == i)
+			h = "Press the new key. If another command has that key, the two are swapped. Esc: no change.";
+		else if (i == row - 2 && keymap_key(i) != rt_game.commands[i].key) {
+			snprintf(help, sizeof help, "Enter, then press the new key. Delete: the original key again, %s.", keymap_name(rt_game.commands[i].key));
+			h = help;
+		}
+		ROW(rt_game.commands[i].name, capture == i ? "Press a key" : keymap_name(keymap_key(i)), h, 1, R_COMMAND0 + i);
+	}
+	return n;
+#undef ROW
+}
+
+static void give_key(int i, int key)
+{
+	char old[24], now[24];
+	int had = keymap_key(i), other;
+	capture = -1;
+	if (had == key)
+		return;
+	snprintf(now, sizeof now, "%s", keymap_name(key));	/* (a name is there until the next one) */
+	snprintf(old, sizeof old, "%s", keymap_name(had));
+	other = keymap_give(i, key);
+	if (other >= 0)
+		snprintf(note, sizeof note, "%s: %s. %s had that key and now has %s.", rt_game.commands[i].name, now, rt_game.commands[other].name, old);
+	else if (had == rt_game.commands[i].key)
+		snprintf(note, sizeof note, "%s: %s. %s does nothing now.", rt_game.commands[i].name, now, old);
+	else
+		snprintf(note, sizeof note, "%s: %s.", rt_game.commands[i].name, now);
+	keymap_save(settings.keys, sizeof settings.keys);
+	settings_save();
+}
+
+static void leave_keys(void)	/* the page, for the Game tab's Keys row */
+{
+	Row rows[MAX_ROWS];
+	int i, n;
+	keys_page = 0;
+	capture = -1;
+	n = build_rows(rows);
+	for (i = 0; i < n; i++)
+		if (rows[i].id == R_KEYS)
+			row = i;
+}
+
 static int build_rows(Row *rows)
 {
 	int n = 0, i;
@@ -300,6 +372,8 @@ static int build_rows(Row *rows)
 	rows[n].help = h; rows[n].kind = k; rows[n].id = i_; rows[n].bar = 0; n++; } while (0)
 #define SLIDER(percent) (rows[n - 1].bar = 1 + (percent))	/* the row just added is one */
 	char buf[40];
+	if (keys_page && tab == TAB_GAME)
+		return key_rows(rows);
 	switch (tab) {
 	case TAB_DISPLAY:
 		ROW("Fullscreen", settings.fullscreen ? "On" : "Off", "Fullscreen or a window (also Alt+Enter).", 0, R_FULLSCREEN);
@@ -352,6 +426,10 @@ static int build_rows(Row *rows)
 				"The game's maps in your browser (a web page), with the Hero's journey of this session, or else of the last.", 1, R_MAP);
 		ROW("Main menu at start", settings.start_menu ? "On" : "Off", rt_game.start_menu_help, 0, R_STARTMENU);
 		ROW("Show this at start", settings.settings_at_start ? "On" : "Off", "Opens this screen before the game starts.", 0, R_ATSTART);
+		if (keymap_count()) {
+			snprintf(buf, sizeof buf, keymap_changed() ? "%d changed >" : "Original >", keymap_changed());
+			ROW("Keys", buf, "Your own keys for the game's commands. Typing, answers, aiming and menus keep the original ones.", 1, R_KEYS);
+		}
 		if (session_can_start_new_game() && savekeep_time(buf, sizeof buf))
 			ROW("Back to previous save", confirm_back ? "Sure? Enter" : buf, savekeep_unfinished()
 				? "Your last save was cut short, so it may be broken. Enter, twice: back to the complete save before it."
@@ -395,7 +473,32 @@ static void change(Row *r, int dir)
 		confirm_new = 0;
 	if (r->id != R_BACKUP)
 		confirm_back = 0;
+	if (r->id != R_KEYSRESET)
+		confirm_keys = 0;
+	if (r->id >= R_COMMAND0) {
+		capture = r->id - R_COMMAND0;
+		return;
+	}
 	switch (r->id) {
+	case R_KEYS:
+		keys_page = 1;
+		row = 2;
+		top = 0;
+		return;
+	case R_KEYSBACK:
+		leave_keys();
+		return;
+	case R_KEYSRESET:
+		if (!keymap_changed())
+			return;
+		if (!confirm_keys) {
+			confirm_keys = 1;
+			return;
+		}
+		confirm_keys = 0;
+		keymap_reset();
+		settings.keys[0] = 0;
+		break;
 	case R_FULLSCREEN: settings.fullscreen = !settings.fullscreen; break;
 	case R_SCALE: settings.scale += dir ? dir : 1; if (settings.scale > 8) settings.scale = 1; if (settings.scale < 1) settings.scale = 8; break;
 	case R_ASPECT: settings.aspect = !settings.aspect; break;
@@ -513,9 +616,10 @@ static void draw(uint8_t *fb, uint8_t *pal)
 		row = n - 1;
 	{
 		static int shown_tab = -1;	/* another tab: from its first row */
-		if (tab != shown_tab)
+		int page = tab + (keys_page ? NTABS : 0);
+		if (page != shown_tab)
 			top = 0;
-		shown_tab = tab;
+		shown_tab = page;
 	}
 	if (row >= 0 && row < top)
 		top = row;
@@ -540,7 +644,7 @@ static void draw(uint8_t *fb, uint8_t *pal)
 		put_text(fb, 312 - len * 8, 36 + VIS_ROWS * 12, more, c_light, 23);
 	}
 	if (row >= 0 && row < n && rows[row].help) {	/* the help, wrapped */
-		const char *h = rows[row].help;
+		const char *h = note[0] ? note : rows[row].help;
 		int y = 200 - 34, len;
 		while (*h && y < 196) {
 			len = (int)strlen(h);
@@ -565,27 +669,72 @@ static void draw(uint8_t *fb, uint8_t *pal)
 	}
 }
 
+/* the key for the command that waits for one */
+static void capture_key(int key)
+{
+	int code = keymap_code((uint16_t)key), scan = key >> 8 & 0xFF;
+	if (key & KQ_REPEAT || !scan)	/* the Enter that chose the row; Ctrl or Alt alone */
+		return;
+	if (scan == 0x01) {
+		capture = -1;
+		snprintf(note, sizeof note, "No change.");
+	} else if (key & KQ_UNREADABLE || !keymap_name(code))
+		snprintf(note, sizeof note, "That key cannot be used. Press another one, or Esc for no change.");
+	else {
+		note[0] = 0;
+		give_key(capture, code);
+	}
+}
+
 static void handle_key(int key)
 {
 	Row rows[MAX_ROWS];
-	int n = build_rows(rows), scan = key >> 8;
+	int n = build_rows(rows), scan = key >> 8 & 0xFF;
+	if (capture >= 0) {
+		capture_key(key);
+		return;
+	}
+	if (scan)
+		note[0] = 0;
 	if (row >= n)	/* the rows can become fewer while one is selected (a replay ends) */
 		row = n - 1;
 	if (scan != 0x1C)
-		confirm_new = confirm_back = map_opened = 0;
+		confirm_new = confirm_back = confirm_keys = map_opened = 0;
 	switch (scan) {
 	case 0x01:	/* Esc */
-		open_now = 0;
+		if (keys_page)
+			leave_keys();
+		else
+			open_now = 0;
 		break;
 	case 0x0F:	/* Tab */
+		keys_page = 0;
 		tab = (tab + 1) % NTABS;
 		row = -1;
 		break;
 	case 0x48:	/* up */
-		row = row < 0 ? n - 1 : row - 1;
+		row = row < 0 || (keys_page && row == 0) ? n - 1 : row - 1;
 		break;
 	case 0x50:	/* down */
-		row = row >= n - 1 ? -1 : row + 1;
+		row = row < n - 1 ? row + 1 : keys_page ? 0 : -1;
+		break;
+	case 0x49:	/* Page Up, Page Down, Home, End */
+		row = row > VIS_ROWS - 1 ? row - (VIS_ROWS - 1) : 0;
+		break;
+	case 0x51:
+		row = (row < 0 ? 0 : row) + VIS_ROWS - 1;
+		if (row > n - 1)
+			row = n - 1;
+		break;
+	case 0x47:
+		row = 0;
+		break;
+	case 0x4F:
+		row = n - 1;
+		break;
+	case 0x53:	/* Delete */
+		if (row >= 0 && rows[row].id >= R_COMMAND0)
+			give_key(rows[row].id - R_COMMAND0, rt_game.commands[rows[row].id - R_COMMAND0].key);
 		break;
 	case 0x4B:	/* left */
 		if (row < 0) tab = (tab + NTABS - 1) % NTABS;
@@ -608,14 +757,17 @@ static void handle_click(int16_t mx, int16_t my)
 {
 	Row rows[MAX_ROWS];
 	int n = build_rows(rows), i, x = 4;
+	capture = -1;
+	note[0] = 0;
 	if (my < 36 - 2)	/* off the rows: "Sure?" is asked again */
-		confirm_new = confirm_back = 0;
+		confirm_new = confirm_back = confirm_keys = 0;
 	if (my >= 16 && my < 28) {
 		for (i = 0; i < NTABS; i++) {
 			int w = tab_width(i);
 			if (mx >= x && mx < x + w) {
 				tab = i;
 				row = -1;
+				keys_page = 0;
 			}
 			x += w + TAB_GAP;
 		}
@@ -637,7 +789,9 @@ void overlay_run_modal(void)
 {
 	uint16_t prev_buttons = 0xffff;
 	open_now = 1;
-	confirm_new = confirm_back = 0;
+	confirm_new = confirm_back = confirm_keys = keys_page = 0;
+	capture = -1;
+	note[0] = 0;
 	want_open = 0;
 	plat_clock_pause(1);
 	plat_video_dirty();
@@ -673,6 +827,7 @@ int overlay_show_backup(void)
 	if (!savekeep_unfinished() || !savekeep_time(0, 0))
 		return 0;
 	tab = TAB_GAME;
+	keys_page = 0;
 	n = build_rows(rows);
 	for (i = 0; i < n; i++)
 		if (rows[i].id == R_BACKUP)

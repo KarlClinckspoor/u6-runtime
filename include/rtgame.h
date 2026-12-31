@@ -3,6 +3,11 @@
 #ifndef RT_GAME_H
 #define RT_GAME_H
 
+typedef struct RtCommand {
+	const char *name;            /* on the settings screen: 22 characters at most */
+	int key;                     /* the original's, as KBD_GetKey gives it; a letter in upper case */
+} RtCommand;
+
 typedef struct RtGame {
 	const char *name;            /* the program's short name: log prefix ("u6: ..."), argv[0] fallback */
 	const char *title;           /* the window's and the message boxes' title */
@@ -33,6 +38,10 @@ typedef struct RtGame {
 	 * the game keeps none, and the settings screen has no such row */
 	int save_size;               /* its size at least */
 	int save_mark;               /* the byte of it that is not 0 once there is a character */
+	/* the commands the player can give other keys (ui/keymap.h), ended by a name of 0; 0: the
+	 * settings screen has no Keys row */
+	const RtCommand *commands;
+	int (*command_wait)(void);   /* 1 while the game waits for one of them: not for text, an answer or a target */
 } RtGame;
 
 extern const RtGame rt_game;

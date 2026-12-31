@@ -11,7 +11,7 @@ build() {	# NAME [compiler arguments]
 	name=$1
 	shift
 	${CC:-cc} -std=gnu11 -g -Wall -Wextra -Wno-format-truncation -fsigned-char -fwrapv -fsanitize=address,undefined -fno-sanitize-recover=all \
-		-o "$tmp/$name" "$here/settings_test.c" "$rt/ui/settings.c" "$rt/sys/rtfixes.c" "$rt/platform/hostfs.c" "$@"
+		-o "$tmp/$name" "$here/settings_test.c" "$rt/ui/settings.c" "$rt/ui/keymap.c" "$rt/sys/rtfixes.c" "$rt/platform/hostfs.c" "$@"
 	mkdir "$tmp/$name.home"
 	"$tmp/$name" "$tmp/$name.home" ${PPM:+"$PPM-$name.ppm"} 2>"$tmp/$name.err" || { tail -n 5 "$tmp/$name.err"; exit 1; }
 }
@@ -33,7 +33,7 @@ mkdir "$tmp/savekeep.home"
 "$tmp/savekeep" "$tmp/savekeep.home"
 # the Worlds of Ultima layer's pace settings (pace_test.c)
 ${CC:-cc} -std=gnu11 -g -Wall -Wextra -fsigned-char -fwrapv -fsanitize=address,undefined -fno-sanitize-recover=all -I"$rt/wou" -I"$rt/platform" -I"$rt/include" \
-	-o "$tmp/pace_test" "$here/pace_test.c" "$rt/wou/kbd.c" "$rt/wou/timer.c" "$rt/wou/pit.c"
+	-o "$tmp/pace_test" "$here/pace_test.c" "$rt/wou/kbd.c" "$rt/wou/timer.c" "$rt/wou/pit.c" "$rt/ui/keymap.c"
 "$tmp/pace_test"
 # the window (window_test.c), without showing one; WINDOW_DRIVER=x11 on a virtual display tries a real one
 if pkg-config --exists sdl2 2>/dev/null; then

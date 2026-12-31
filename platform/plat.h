@@ -134,6 +134,9 @@ void plat_audio_unlock(void);
  * (the overlay's F11, its keys while open). sym is a PLAT_K_* code or ASCII. */
 #define PLAT_K_F11 0x5700
 typedef int (*plat_key_hook)(uint16_t bios_key, int down);
+/* in the hook, for a key down: 1 if the game would get that word; 0 for a key it cannot read, whose
+ * bios_key is only its scan code */
+int plat_key_is_readable(void);
 void plat_set_key_hook(plat_key_hook hook);
 /* Called before each present with the 320x200 frame to draw over (the overlay). It may
  * draw into frame; palette is the game's. */

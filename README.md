@@ -35,6 +35,9 @@ one fork per game, as Origin did with the engine itself.
   `savekeep_open` once the home folder is known, for the player's own game and not for a replay; of
   `overlay_show_backup` before the game starts; `session_previous_save`;
   and `savekeep_forget` in its New game.
+- For the player's own keys (`ui/keymap.h`): `rt_game.commands`, the game's commands with the key codes its own code
+  looks for, and `command_wait`, which says when it waits for one. A game with its own `KBD_GetKey` calls
+  `keymap_apply` there.
 - The fixes' table `rt_flags`, `rt_fix_count`, `rt_flag_count` (`sys/rtfixes.h`).
 - `gamecompat.h` in its include directory: its own declarations for compat.h (drivers' entries).
 - The session functions the settings screen calls (`ui/overlay.h`).

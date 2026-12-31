@@ -26,6 +26,7 @@ static uint32_t last_present;
 static int present_brief;
 static uint32_t present_end;	/* when the last present returned */
 static plat_key_hook key_hook;
+static int key_readable;
 static plat_draw_hook draw_hook;
 static plat_pump_hook pump_hook;
 static plat_fullscreen_hook fullscreen_hook;
@@ -442,6 +443,7 @@ static void push_key(uint16_t w)
 
 void plat_push_key(uint16_t bios_key)
 {
+	key_readable = 1;
 	if (key_hook && key_hook(bios_key, 1)) {
 		key_hook(bios_key, 0);
 		return;
@@ -553,6 +555,7 @@ void plat_pump(void)
 				break;
 			}
 			w = bios_word(e.key.keysym);
+			key_readable = w != 0;
 			if (key_hook && key_hook(w ? w : (uint16_t)(scan_of(e.key.keysym.scancode) << 8), 1))
 				break;
 			if (w)
@@ -602,6 +605,7 @@ void plat_pump(void)
 	}
 }
 
+int plat_key_is_readable(void) { return key_readable; }
 void plat_set_key_hook(plat_key_hook hook) { key_hook = hook; }
 void plat_set_pump_hook(plat_pump_hook hook) { pump_hook = hook; }
 void plat_set_fullscreen_hook(plat_fullscreen_hook hook) { fullscreen_hook = hook; }

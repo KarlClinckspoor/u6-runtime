@@ -1,5 +1,6 @@
 /* replaces nothing: the port's settings file (settings.h). */
 #include "settings.h"
+#include "keymap.h"
 #include "../include/rtgame.h"
 #include "../sys/rtfixes.h"
 #include "../platform/hostfs.h"
@@ -26,6 +27,7 @@ void settings_defaults(void)
 	settings.journey = 1;
 	settings.settings_at_start = 0;
 	settings.game_speed = 100;
+	keymap_reset();
 }
 
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -85,11 +87,13 @@ int settings_load(const char *home)
 		else if (!strcmp(line, "map-limit")) settings.map_limit = atoi(v) <= 0 ? 0 : clampi(atoi(v), MAP_LIMIT_MIN, MAP_LIMIT_MAX);
 		else if (!strcmp(line, "data")) snprintf(settings.data, sizeof settings.data, "%s", v);
 		else if (!strcmp(line, "fixes")) snprintf(settings.fixes, sizeof settings.fixes, "%s", v);
+		else if (!strcmp(line, "keys")) snprintf(settings.keys, sizeof settings.keys, "%s", v);
 		else if (!strcmp(line, "enhance")) snprintf(settings.enhance, sizeof settings.enhance, "%s", v);
 	}
 	fclose(f);
 	mend_cut_list(settings.fixes, KIND_FIX);
 	mend_cut_list(settings.enhance, KIND_ENHANCE);
+	keymap_load(settings.keys);
 	return 1;
 }
 
@@ -122,6 +126,8 @@ void settings_save(void)
 		fprintf(f, "wake-on-key=%d\n", settings.wake_on_key);
 	if (rt_game.map_limit_help)
 		fprintf(f, "map-limit=%d\n", settings.map_limit);
+	if (rt_game.commands)
+		fprintf(f, "keys=%s\n", settings.keys);
 	/* fixes= (port/sys/fixes.h, docs/port/FIXES.md): none unless the player writes it */
 	fprintf(f, "fixes=%s\nenhance=%s\n", settings.fixes, settings.enhance);
 	bad = ferror(f);

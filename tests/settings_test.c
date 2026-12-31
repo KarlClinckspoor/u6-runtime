@@ -10,13 +10,21 @@
 #include "../ui/overlay.c"
 #include <stdlib.h>
 
+#ifdef PACE	/* a small game's commands (the Keys page) */
+static int waits = 1;
+static int command_wait(void) { return waits; }
+static const RtCommand test_commands[] = {{"Attack", 'A'}, {"Cast", 'C'}, {"Walk up", 0x148}, {"Save", 19}, {"Show member 1", 0x13B}, {"Pass", ' '},
+	{"Exit", 0x12D}, {"Look", 'L'}, {"Get", 'G'}, {"Drop", 'D'}, {"Use", 'U'}, {"Talk", 'T'}, {0, 0}};
+#endif
+
 const RtGame rt_game = {.name = "test", .cfg_file = "test.cfg", .cfg_heading = "test", .settings_title = "Settings (test)",
 	.folder_help = "The game's folder.", .start_menu_help = "Starts with the menu.", .fixes_doc = "FIXES.md",
 	.journey_help = "Logs the journey.",
 #ifdef PACE	/* a game whose clock obeys the pace settings; without them, one that has not the rows */
 	.game_speed_help = "Speed.", .idle_pace_help = "Idle.", .wake_key_help = "Wake.",
 	.map_limit_help = "Limit.",
-	.version = "1.2 beta 3"
+	.version = "1.2 beta 3",
+	.commands = test_commands, .command_wait = command_wait
 #endif
 	};
 
@@ -32,6 +40,8 @@ const int rt_fix_count = 30, rt_flag_count = 32;
 
 /* what the screen asks of the platform and the session */
 void plat_set_key_hook(int (*h)(uint16_t, int)) { (void)h; }
+static int readable = 1;
+int plat_key_is_readable(void) { return readable; }
 void plat_set_draw_hook(void (*h)(uint8_t *, uint8_t *)) { (void)h; }
 void plat_set_pump_hook(void (*h)(void)) { (void)h; }
 static void (*alt_enter)(int);
@@ -266,7 +276,7 @@ static void test_new_game(void)
 	find_row(TAB_GAME, R_NEWGAME);
 	top = row >= VIS_ROWS ? row - VIS_ROWS + 1 : 0;
 	{
-		int16_t y = (int16_t)(36 + (row - top) * 12), other = (int16_t)(y - 12);
+		int16_t y = (int16_t)(36 + (row - top) * 12), other = (int16_t)(y - 24);	/* (not Keys, which opens its page) */
 		handle_click(20, y);
 		handle_click(20, other);
 		handle_click(20, y);
@@ -323,6 +333,172 @@ static void test_previous_save(void)
 	check_save();
 	CHECK(want_open, "the screen does not open after a save that failed");
 	want_open = can_new = have_backup = half_saved = 0;
+}
+
+#ifdef PACE
+/* a key pressed and released while the screen is open, as the platform tells of it */
+static void press(uint16_t w)
+{
+	key_hook(w, 1);
+	key_hook((uint16_t)(w & 0xFF00), 0);
+	while (kq_head != kq_tail) {
+		handle_key(key_queue[kq_head]);
+		kq_head = (kq_head + 1) % 16;
+	}
+}
+
+static int command_row(int c) { find_row(TAB_GAME, R_COMMAND0 + c); return row; }
+static const char *value_of(int c) { return find_row(TAB_GAME, R_COMMAND0 + c)->value; }
+
+/* the settings file with this keys= line, read: the number of changed keys */
+static int keys_line(const char *home, const char *line)
+{
+	char p[1100];
+	FILE *f;
+	uint32_t m;
+	snprintf(p, sizeof p, "%s/%s", home, rt_game.cfg_file);
+	f = fopen(p, "w");
+	fprintf(f, "keys=%s\n", line);
+	fclose(f);
+	restart(home, &m);
+	return keymap_changed();
+}
+#endif
+
+/* the Keys page: a key given, swapped, taken back, refused; what the game then gets; the settings file */
+static void test_keys(const char *home)
+{
+#ifndef PACE
+	CHECK(!find_row(TAB_GAME, R_KEYS), "a game without a list of commands has the Keys row");
+	settings_save();
+	CHECK(!cfg_line(home, "keys"), "and writes its line");
+	CHECK(keymap_apply('a') == 'a', "and its keys are changed");
+#else
+	enum { ATTACK, CAST, UP, SAVE, SHOW, PASS, EXIT, LOOK };
+	uint32_t m;
+	Row *r;
+	int i;
+	open_now = 1;
+	write_cfg(home, "", "");
+	restart(home, &m);
+	for (i = 0; i < 0x200; i++)
+		CHECK(keymap_apply(i) == i, "the original keys: %X becomes %X", i, keymap_apply(i));
+	r = find_row(TAB_GAME, R_KEYS);
+	CHECK(r && !strcmp(r->value, "Original >") && strlen(r->help) <= 114, "the Keys row");
+	press(0x1C0D);
+	CHECK(keys_page && row == 2 && !strcmp(value_of(ATTACK), "A") && !strcmp(value_of(UP), "Up") && !strcmp(value_of(SAVE), "Ctrl+S")
+		&& !strcmp(value_of(SHOW), "F1") && !strcmp(value_of(PASS), "Space") && !strcmp(value_of(EXIT), "Alt+X"), "the page");
+	/* a free key: the old one does nothing then */
+	command_row(CAST);
+	press(0x1C0D);
+	CHECK(capture == CAST && !strcmp(value_of(CAST), "Press a key"), "Enter does not ask for a key");
+	press(0x1071);	/* q */
+	CHECK(capture < 0 && !strcmp(value_of(CAST), "Q") && !strcmp(note, "Cast: Q. C does nothing now."), "Q for Cast: %s", note);
+	CHECK(keymap_apply('q') == 'C' && keymap_apply('Q') == 'C' && keymap_apply('c') == 0 && keymap_apply('a') == 'a' && keymap_apply(0) == 0,
+		"what the game gets");
+	waits = 0;
+	CHECK(keymap_apply('q') == 'q' && keymap_apply('c') == 'c', "a changed key counts outside commands");
+	waits = 1;
+	CHECK(!strcmp(cfg_line(home, "keys"), "43:51"), "the settings file: %s", cfg_line(home, "keys"));
+	CHECK(restart(home, &m) == 0 && keymap_apply('q') == 'C' && keymap_apply('c') == 0, "not kept at the next start");
+	/* another command's key: swapped, twice */
+	command_row(ATTACK);
+	press(0x1C0D);
+	press(0x4800);	/* up */
+	CHECK(!strcmp(value_of(ATTACK), "Up") && !strcmp(value_of(UP), "A") && !strcmp(note, "Attack: Up. Walk up had that key and now has A."), "swapped: %s", note);
+	CHECK(keymap_apply(0x148) == 'A' && keymap_apply('a') == 0x148, "what the game gets of the two");
+	CHECK(strlen(note) <= 114, "the note is too long");
+	command_row(SAVE);
+	press(0x1C0D);
+	press(0x4800);
+	CHECK(keymap_key(SAVE) == 0x148 && keymap_key(ATTACK) == 19 && keymap_key(UP) == 'A' && keymap_changed() == 4, "swapped again");
+	CHECK(restart(home, &m) == 0 && keymap_key(SAVE) == 0x148 && keymap_key(ATTACK) == 19 && keymap_key(UP) == 'A' && keymap_key(CAST) == 'Q', "all kept");
+	/* refused: the port's own, a key the game cannot read; Esc: no change; the page stays */
+	command_row(LOOK);
+	press(0x1C0D);
+	press(0x6B00);
+	CHECK(capture == LOOK && note[0], "Alt+F4 is accepted");
+	readable = 0;
+	press(0x0200);
+	CHECK(capture == LOOK, "a key the game cannot read is accepted");
+	press(0x0000);
+	CHECK(capture == LOOK, "Ctrl alone is accepted");
+	readable = 1;
+	press(0x011B);
+	CHECK(capture < 0 && keymap_key(LOOK) == 'L' && open_now && keys_page, "Esc while it asks");
+	/* the same key again; Enter held down; Enter itself */
+	press(0x1C0D);
+	press(0x266C);
+	CHECK(capture < 0 && keymap_key(LOOK) == 'L' && keymap_changed() == 4, "its own key again");
+	key_hook(0x1C0D, 1);
+	key_hook(0x1C0D, 1);
+	key_hook(0x1C0D, 1);
+	press(0x1E00);
+	key_hook(0x1C0D, 0);
+	CHECK(capture == LOOK || keymap_key(LOOK) != 13, "Enter held down is taken for the key");
+	capture = -1;
+	command_row(LOOK);
+	press(0x1C0D);
+	press(0x1C0D);
+	CHECK(keymap_key(LOOK) == 13 && keymap_apply(13) == 'L' && !strcmp(value_of(LOOK), "Enter"), "Enter as a key");
+	/* Delete: the original again, and what has it gets the other */
+	press(0x5300);
+	CHECK(keymap_key(LOOK) == 'L' && keymap_apply('l') == 'l', "Delete");
+	command_row(UP);
+	r = find_row(TAB_GAME, R_COMMAND0 + UP);
+	CHECK(strstr(r->help, "the original key again, Up"), "the help of a changed key: %s", r->help);
+	press(0x5300);
+	CHECK(keymap_key(UP) == 0x148 && keymap_key(SAVE) == 'A', "Delete with the key in use");
+	/* a page of rows, the ends, and round without the tabs */
+	press(0x4700);
+	CHECK(row == 0, "Home");
+	press(0x4800);
+	CHECK(row == 13, "up from the first");
+	press(0x5000);
+	CHECK(row == 0, "down from the last");
+	press(0x5100);
+	press(0x5100);
+	CHECK(row == 13, "Page Down");
+	press(0x4900);
+	CHECK(row == 4, "Page Up");
+	/* the mouse: a row, then a click elsewhere gives up */
+	top = 0;
+	handle_click(20, 36 + 2 * 12);
+	CHECK(capture == ATTACK, "a click on a command");
+	handle_click(20, 36 + 3 * 12);
+	CHECK(capture == CAST, "a click on another");
+	press(0x011B);
+	/* the original keys, asked twice */
+	r = find_row(TAB_GAME, R_KEYSRESET);
+	press(0x1C0D);
+	CHECK(keymap_changed() && !strcmp(find_row(TAB_GAME, R_KEYSRESET)->value, "Sure? Enter"), "the reset does not ask");
+	press(0x5000);
+	press(0x4800);
+	press(0x1C0D);
+	CHECK(keymap_changed(), "the reset's answer is kept from before");
+	press(0x1C0D);
+	CHECK(!keymap_changed() && !strcmp(cfg_line(home, "keys"), ""), "the reset");
+	/* back, then out */
+	press(0x011B);
+	CHECK(!keys_page && open_now && find_row(TAB_GAME, R_KEYS), "Esc leaves the page");
+	press(0x011B);
+	CHECK(!open_now, "Esc closes the screen");
+	/* written by hand */
+	CHECK(keys_line(home, "43:51") == 1 && keymap_key(CAST) == 'Q', "a line by hand");
+	CHECK(keys_line(home, "43:41") == 0 && keymap_key(CAST) == 'C', "one key for two commands");
+	CHECK(keys_line(home, "43:1B,41:157,4C:71,999:51,13:999") == 0, "keys that cannot be given, lower case, an unknown command");
+	CHECK(keys_line(home, "nonsense") == 0 && keys_line(home, "43:") == 0 && keys_line(home, "43:51,") == 1, "damaged lines");
+	/* every key has room */
+	for (i = 1; i < 0x200; i++)
+		CHECK(!keymap_name(i) || (strlen(keymap_name(i)) <= 15 && strlen(keymap_name(i)) > 0), "the name of %X", i);
+	CHECK(!keymap_name(27) && !keymap_name(0x157) && !keymap_name(0x16B) && !keymap_name(0x1FF), "a key with no name");
+	CHECK(!strcmp(keymap_name(0x110), "Alt+Q") && !strcmp(keymap_name(0x102), "Alt+1") && !strcmp(keymap_name(0x132), "Alt+M") &&
+		!strcmp(keymap_name(0x135), "Alt+/") && !strcmp(keymap_name(0x144), "F10") && !strcmp(keymap_name(0x15E), "Ctrl+F1"), "names");
+	restart(home, &m);
+	keymap_reset();
+	settings.keys[0] = 0;
+	settings_save();
+#endif
 }
 
 #ifndef _WIN32
@@ -486,6 +662,7 @@ int main(int argc, char **argv)
 	test_new_game();
 	new_games = 0;
 	test_previous_save();
+	test_keys(home);
 #ifndef _WIN32
 	test_full_disk(home);
 #endif
