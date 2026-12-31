@@ -353,8 +353,8 @@ static void test_full(void)
 	limit = 0;
 	/* an OBJLIST that cannot be written at all */
 	put_home();
-	chmod(at("home/SAVEGAME/OBJLIST"), 0444);
-	if (access(at("home/SAVEGAME/OBJLIST"), W_OK) != 0) {	/* (root may write it) */
+	CHECK(chmod(at("home/SaveGame/objlist"), 0444) == 0, "chmod");
+	if (access(at("home/SaveGame/objlist"), W_OK) != 0) {	/* (root may write it) */
 		CHECK(run("save3", 0) == 2, "a save without its OBJLIST is not told of");
 		CHECK(run("look", 0) == 100 && run("backup", 0) == 2, "and what is left of it");
 	}
