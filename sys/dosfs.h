@@ -59,4 +59,25 @@ const char *dosfs_host_path(const char *path);
 /* The canonical DOS form of a name ("SAVEGAME\\OBJBLKAA"), or 0 if it is not valid. */
 const char *dosfs_canonical(const char *path);
 
+/* What the game does to its files, told to one watcher (savekeep.c): before a change, and after it
+ * with its success. The names are canonical. before: DOSFS_RENAME gives the new name. after:
+ * DOSFS_RENAME gives the old name and, in to, the new one; DOSFS_WRITE's ok is 0 for a write cut
+ * short too (a full disk); DOSFS_CLOSE comes only for a handle that created or wrote its file.
+ * A file that is not there is no change to delete. 0: no watcher (the default). */
+enum { DOSFS_CREATE, DOSFS_WRITE, DOSFS_CLOSE, DOSFS_DELETE, DOSFS_RENAME };
+typedef struct DosfsWatch {
+	void (*before)(int op, const char *canon);
+	void (*after)(int op, const char *canon, const char *to, int ok);
+} DosfsWatch;
+void dosfs_set_watch(const DosfsWatch *w);
+
+/* Each file the game sees in a folder, with its host path: the overlay's, and the game folder's
+ * that are not hidden. Their number, or -1 when a folder could not be read whole. */
+int dosfs_list(const char *dir, void (*fn)(const char *canon, const char *host, void *ud), void *ud);
+/* The list of deleted files made anew for one folder: those of the game folder's files there for
+ * which there() gives 0. */
+void dosfs_deleted_below(const char *dir, int (*there)(const char *canon, void *ud), void *ud);
+/* Closes the game's handles on files of that folder. */
+void dosfs_close_below(const char *dir);
+
 #endif

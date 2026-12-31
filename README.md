@@ -14,11 +14,11 @@ one fork per game, as Origin did with the engine itself.
 | Folder | What |
 |---|---|
 | `include/` | `compat.h`, force-included into every game source compiled for the host (far pointers on the DOS arena, Borland's library names, packed structs), and stand-ins for Borland's `dos.h`, `io.h`, `process.h`, `alloc.h`. `compat.h` includes the game's own `gamecompat.h`. `rtgame.h`: what the runtime asks of the game. |
-| `sys/` | The DOS memory arena (`dosmem`), the DOS file system over the host's (`dosfs`), Borland's `rand` and `stricmp` (`borland.c`), the parsing and recording of the port-only fixes (`rtfixes`). |
+| `sys/` | The DOS memory arena (`dosmem`), the DOS file system over the host's (`dosfs`), the backup of the saved game (`savekeep`), Borland's `rand` and `stricmp` (`borland.c`), the parsing and recording of the port-only fixes (`rtfixes`). |
 | `ui/` | The settings file and the settings screen drawn over the game (F11). |
 | `platform/` | The platform layer (`plat.h`), its SDL2 backend, the PC speaker as samples (`speaker.c`), host file helpers. |
 | `third_party/` | Nuked OPL3, the AdLib emulator. |
-| `tests/` | `tests/run.sh [GAME ...]`: the settings screen and its file, with 32 flags of the longest names and with each given game's own table; the player's files (saved games, copies, a full disk); `wou/`'s pace settings; the window's size, where SDL2 is installed. No game data needed. |
+| `tests/` | `tests/run.sh [GAME ...]`: the settings screen and its file, with 32 flags of the longest names and with each given game's own table; the player's files (saved games, copies, a full disk); the backup of the saved game, stopped at every step of a save; `wou/`'s pace settings; the window's size, where SDL2 is installed. No game data needed. |
 | `docs/` | [CODE_REVIEW.md](docs/CODE_REVIEW.md): the review of this code, what it fixed and what is open. |
 | `wou/` | The Worlds of Ultima layer, for The Savage Empire and Martian Dreams only (both link the same library and STRAX.DRV): the OSI rewrites (`osi.c`, `kbd.c`, `mouse.c`, `rand.c`, `timer.c`), the DOS calls and the exec handler (`dosint.c`), STRAX.DRV's AdLib entry (`strax.c`), the library's EMS, PIT, file, far pointer and LZW routines, and `--video` (`video.c`). Moved from Savage Empire's `port/sys` and `port/lib`; DGROUP offsets in their comments are Savage Empire's. Ultima VI's port has its own versions and does not compile these. |
 
@@ -30,6 +30,10 @@ one fork per game, as Origin did with the engine itself.
   last four only set `settings.game_speed`, `idle_normal`, `wake_on_key` and `map_limit`: the game's
   clock has to obey them, from its `session_apply_settings`. `wou/` has the means for two of them:
   `osi_set_map_limit`, and `osi_set_game_speed` with `OSI_gameDelay` (`wou/osi.h`).
+- For the backup of the saved game (`sys/savekeep.h`): `rt_game.save_size` and `save_mark`; a call of
+  `savekeep_open` once the home folder is known, for the player's own game and not for a replay; of
+  `overlay_show_backup` before the game starts and `overlay_check_save` at each turn; `session_previous_save`;
+  and `savekeep_forget` in its New game.
 - The fixes' table `rt_flags`, `rt_fix_count`, `rt_flag_count` (`sys/rtfixes.h`).
 - `gamecompat.h` in its include directory: its own declarations for compat.h (drivers' entries).
 - The session functions the settings screen calls (`ui/overlay.h`).

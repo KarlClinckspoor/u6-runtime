@@ -44,7 +44,7 @@ in a situation a player can meet. *medium*: wrong, but rare or minor. *low*: lat
 | RT-011 | low | A | fixed, read | hostfs.c, `hostfs_temp_dir` | A "fresh" folder could be one that a crashed run left |
 | RT-012 | low | B | fixed, read | dosfs.c, `CANON` | A path of 32 parts at full length overran its buffer by 16 bytes |
 | RT-013 | low | A | fixed, read | cartographer.c; video.c | Windows: the page's address was not UTF-8; a message named Savage Empire in every game |
-| RT-020 | medium | A | open: a choice | dosfs.c | A crash in the middle of a save leaves half of the new one and half of the old |
+| RT-020 | medium | A | fixed | dosfs.c, savekeep.c | A crash in the middle of a save leaves half of the new one and half of the old |
 | RT-021 | medium | A | open: a choice | plat_sdl2.c, `ascii_of`, `scan_of` | Typed text assumes a US keyboard |
 | RT-022 | low | A | open: a choice | dosfs.c, `.dosfs-deleted` | One list of deleted files, whatever the game folder |
 | RT-023 | low | A | open: a choice | settings.c, `settings_save` | A line that this version does not know is dropped |
@@ -98,9 +98,11 @@ temporary folder's name repeats only when a process number does.
 ## 4. Open
 
 **RT-020. A save is not one step.** The game writes its saved game as DOS did, file by file over the old one. If the
-port or the PC stops halfway, the files do not fit together. DOS had the same risk. The port could keep the
-save before the last one, for example in `backups/`. That is a new feature with its own questions (how many,
-when), so it is left for a decision.
+port or the PC stops halfway, the files do not fit together. DOS had the same risk. The game still saves so, but
+the port now keeps one complete save aside (`sys/savekeep.c`, 2026-12-31): the save on the disk is copied to
+`backups/last-save.tar` before a new one changes it, and a file beside it says whether the save was finished.
+The settings screen goes back to the copy, and offers to after a save that was not. `tests/savekeep_test.c`
+stops a program at every step of a save, of the copy and of going back.
 
 **RT-021. Keyboards other than US.** The port turns keys into the BIOS's codes itself, with a US keyboard's
 shifted characters, and drops keys that a US keyboard does not have. On a Brazilian ABNT2 keyboard, for one,

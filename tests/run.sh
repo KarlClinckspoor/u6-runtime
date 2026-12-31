@@ -26,6 +26,11 @@ ${CC:-cc} -std=gnu11 -g -Wall -Wextra -Wno-format-truncation -fsigned-char -fwra
 	-o "$tmp/files" "$here/files_test.c" "$rt/sys/dosfs.c" "$rt/platform/hostfs.c"
 mkdir "$tmp/files.home"
 TMPDIR="$tmp" "$tmp/files" "$tmp/files.home"
+# the backup of the saved game, stopped at every step (savekeep_test.c)
+${CC:-cc} -std=gnu11 -g -Wall -Wextra -Wno-format-truncation -fsigned-char -fwrapv -fsanitize=address,undefined -fno-sanitize-recover=all \
+	-o "$tmp/savekeep" "$here/savekeep_test.c" "$rt/sys/dosfs.c" "$rt/platform/hostfs.c"
+mkdir "$tmp/savekeep.home"
+"$tmp/savekeep" "$tmp/savekeep.home"
 # the Worlds of Ultima layer's pace settings (pace_test.c)
 ${CC:-cc} -std=gnu11 -g -Wall -Wextra -fsigned-char -fwrapv -fsanitize=address,undefined -fno-sanitize-recover=all -I"$rt/wou" -I"$rt/platform" -I"$rt/include" \
 	-o "$tmp/pace_test" "$here/pace_test.c" "$rt/wou/kbd.c" "$rt/wou/timer.c" "$rt/wou/pit.c"

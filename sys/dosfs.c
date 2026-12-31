@@ -299,6 +299,7 @@ static void dos_join(const DosPath *dp, int n, char *out)
 
 typedef struct {
 	int used, device, mode, cow;   /* cow: open on the data root file, copy on write */
+	int wrote;                     /* created or written through this handle */
 	FILE *fp;
 	uint32_t pos;
 	char canon[CANON];
@@ -308,6 +309,8 @@ typedef struct {
 static int inited;
 static char data_root[HPATH], overlay_root[HPATH], wo_file[HPATH];
 static DFile ft[DOSFS_HANDLES];
+
+static const DosfsWatch *watch;         /* told of every change (dosfs_set_watch) */
 
 static char **wo;          /* deleted data root files (canonical names) */
 static int nwo, capwo;
@@ -602,6 +605,25 @@ static int copy_up(DFile *f)
 	return f->fp ? 0 : DOSERR_ACCESS;
 }
 
+/* ================= the watch ================= */
+
+void dosfs_set_watch(const DosfsWatch *w)
+{
+	watch = w;
+}
+
+static void before(int op, const char *canon)
+{
+	if (watch)
+		watch->before(op, canon);
+}
+
+static void after(int op, const char *canon, const char *to, int ok)
+{
+	if (watch)
+		watch->after(op, canon, to, ok);
+}
+
 /* ================= DOS calls ================= */
 
 int dosfs_open(const char *path, int mode, int16_t *handle)
@@ -662,18 +684,19 @@ int dosfs_create(const char *path, int16_t *handle)
 	h = free_handle();
 	if (h < 0)
 		return DOSERR_TOOMANY;
-	err = overlay_path(&dp, host);
-	if (err)
-		return err;
-	fp = fopen(host, "w+b");
-	if (!fp)
-		return DOSERR_ACCESS;
 	dos_join(&dp, dp.n, canon);
+	before(DOSFS_CREATE, canon);
+	err = overlay_path(&dp, host);
+	fp = err ? 0 : fopen(host, "w+b");
+	after(DOSFS_CREATE, canon, 0, fp != 0);
+	if (!fp)
+		return err ? err : DOSERR_ACCESS;
 	wo_del(canon);
 	repoint(canon, host, h);
 	memset(&ft[h], 0, sizeof ft[h]);
 	ft[h].used = 1;
 	ft[h].mode = 2;
+	ft[h].wrote = 1;
 	ft[h].fp = fp;
 	strcpy(ft[h].canon, canon);
 	strcpy(ft[h].host, host);
@@ -684,12 +707,18 @@ int dosfs_create(const char *path, int16_t *handle)
 int dosfs_close(int16_t handle)
 {
 	DFile *f = get(handle);
+	char canon[CANON];
+	int wrote, ok = 1;
 
 	if (!f)
 		return DOSERR_HANDLE;
+	wrote = f->wrote;
+	strcpy(canon, f->canon);
 	if (f->fp)
-		fclose(f->fp);
+		ok = fclose(f->fp) == 0;
 	memset(f, 0, sizeof *f);
+	if (wrote)
+		after(DOSFS_CLOSE, canon, 0, ok);
 	return 0;
 }
 
@@ -727,21 +756,11 @@ int dosfs_read(int16_t handle, void *buf, uint16_t count, uint16_t *done)
 	return 0;
 }
 
-int dosfs_write(int16_t handle, const void *buf, uint16_t count, uint16_t *done)
+static int write_file(DFile *f, const void *buf, uint16_t count, uint16_t *done)
 {
-	DFile *f = get(handle);
 	size_t n;
 	int err;
 
-	*done = 0;
-	if (!f)
-		return DOSERR_HANDLE;
-	if (f->device) {
-		*done = count;
-		return 0;
-	}
-	if (f->mode == 0)
-		return DOSERR_ACCESS;
 	if (f->cow) {
 		err = copy_up(f);
 		if (err)
@@ -772,6 +791,27 @@ int dosfs_write(int16_t handle, const void *buf, uint16_t count, uint16_t *done)
 	f->pos += (uint32_t)n;
 	*done = (uint16_t)n;
 	return 0;
+}
+
+int dosfs_write(int16_t handle, const void *buf, uint16_t count, uint16_t *done)
+{
+	DFile *f = get(handle);
+	int err;
+
+	*done = 0;
+	if (!f)
+		return DOSERR_HANDLE;
+	if (f->device) {
+		*done = count;
+		return 0;
+	}
+	if (f->mode == 0)
+		return DOSERR_ACCESS;
+	before(DOSFS_WRITE, f->canon);
+	f->wrote = 1;
+	err = write_file(f, buf, count, done);
+	after(DOSFS_WRITE, f->canon, 0, !err && *done == count);
+	return err;
 }
 
 int dosfs_seek(int16_t handle, int method, int32_t offset, uint32_t *position)
@@ -821,18 +861,22 @@ int dosfs_delete(const char *path)
 	if (fo.kind == 2)
 		return DOSERR_ACCESS;
 	dos_join(&dp, dp.n, canon);
+	before(DOSFS_DELETE, canon);
 	if (fo.where == 1) {
-		if (remove(fo.host) != 0)
+		if (remove(fo.host) != 0) {
+			after(DOSFS_DELETE, canon, 0, 0);
 			return DOSERR_ACCESS;
+		}
 		if (resolve(data_root, &dp, dp.n, tmp) == 1)
 			wo_add(canon);
 	} else {
 		wo_add(canon);
 	}
+	after(DOSFS_DELETE, canon, 0, 1);
 	return 0;
 }
 
-int dosfs_rename(const char *oldPath, const char *newPath)
+static int rename_file(const char *oldPath, const char *newPath)
 {
 	DosPath od, nd;
 	Found fo, fn;
@@ -875,6 +919,24 @@ int dosfs_rename(const char *oldPath, const char *newPath)
 	return 0;
 }
 
+int dosfs_rename(const char *oldPath, const char *newPath)
+{
+	DosPath od, nd;
+	char ocanon[CANON], ncanon[CANON];
+	int err, named;
+
+	named = watch && dos_parse(oldPath, &od) == 0 && dos_parse(newPath, &nd) == 0;
+	if (named) {
+		dos_join(&od, od.n, ocanon);
+		dos_join(&nd, nd.n, ncanon);
+		before(DOSFS_RENAME, ncanon);
+	}
+	err = rename_file(oldPath, newPath);
+	if (named)
+		after(DOSFS_RENAME, ocanon, ncanon, err == 0);
+	return err;
+}
+
 int dosfs_exists(const char *path)
 {
 	DosPath dp;
@@ -908,4 +970,143 @@ const char *dosfs_canonical(const char *path)
 		return 0;
 	dos_join(&dp, dp.n, canon);
 	return canon;
+}
+
+/* ================= the port's own (the backup of the saved game, savekeep.c) ================= */
+
+struct names { char (*n)[13]; int count, cap; };
+
+static int has_name(const struct names *l, const char *name)
+{
+	int i;
+	for (i = 0; i < l->count; i++)
+		if (strcmp(l->n[i], name) == 0)
+			return 1;
+	return 0;
+}
+
+static int add_name(struct names *l, const char *name)
+{
+	if (l->count == l->cap) {
+		int cap = l->cap ? l->cap * 2 : 128;
+		void *p = realloc(l->n, (size_t)cap * sizeof *l->n);
+		if (!p)
+			return -1;
+		l->n = p;
+		l->cap = cap;
+	}
+	strcpy(l->n[l->count++], name);
+	return 0;
+}
+
+/* the DOS names of the entries of the host folder dir, those the game could name in full */
+static int list_names(const char *dir, struct names *l)
+{
+	char canon[13];
+	int err = 0;
+#ifdef _WIN32
+	char pattern[HPATH + 4];
+	WIN32_FIND_DATAA fd;
+	HANDLE h;
+
+	snprintf(pattern, sizeof pattern, "%s\\*", dir);
+	h = FindFirstFileA(pattern, &fd);
+	if (h == INVALID_HANDLE_VALUE)
+		return -1;
+	do {
+		const char *nm = fd.cFileName;
+#else
+	DIR *d = opendir(dir);
+	struct dirent *e;
+
+	if (!d)
+		return -1;
+	while ((e = readdir(d)) != 0) {
+		const char *nm = e->d_name;
+#endif
+		if (nm[0] != '.' && canon_part(nm, strlen(nm), canon) == 0 && upper_eq(nm, canon) && !has_name(l, canon) &&
+				add_name(l, canon) != 0)
+			err = -1;
+#ifdef _WIN32
+	} while (FindNextFileA(h, &fd));
+	FindClose(h);
+#else
+	}
+	closedir(d);
+#endif
+	return err;
+}
+
+int dosfs_list(const char *dir, void (*fn)(const char *canon, const char *host, void *ud), void *ud)
+{
+	struct names l = {0, 0, 0};
+	DosPath dp;
+	Found f;
+	char host[HPATH], canon[CANON];
+	int i, n = 0, err = 0;
+
+	ensure_init();
+	if (dos_parse(dir, &dp) != 0 || dp.n >= MAXCOMP)
+		return -1;
+	if (resolve(overlay_root, &dp, dp.n, host) == 2)
+		err |= list_names(host, &l);
+	if (resolve(data_root, &dp, dp.n, host) == 2)
+		err |= list_names(host, &l);
+	dp.n++;
+	for (i = 0; i < l.count; i++) {
+		strcpy(dp.c[dp.n - 1], l.n[i]);
+		lookup_n(&dp, dp.n, &f);
+		if (f.kind != 1)
+			continue;       /* deleted, or a folder */
+		dos_join(&dp, dp.n, canon);
+		fn(canon, f.host, ud);
+		n++;
+	}
+	free(l.n);
+	return err ? -1 : n;
+}
+
+void dosfs_deleted_below(const char *dir, int (*there)(const char *canon, void *ud), void *ud)
+{
+	struct names l = {0, 0, 0};
+	DosPath dp;
+	char host[HPATH], canon[CANON];
+	size_t len;
+	int i;
+
+	ensure_init();
+	if (dos_parse(dir, &dp) != 0 || dp.n >= MAXCOMP)
+		return;
+	dos_join(&dp, dp.n, canon);
+	len = strlen(canon);
+	for (i = nwo - 1; i >= 0; i--)
+		if (strncmp(wo[i], canon, len) == 0 && wo[i][len] == '\\') {
+			free(wo[i]);
+			wo[i] = wo[--nwo];
+		}
+	if (resolve(data_root, &dp, dp.n, host) == 2)
+		list_names(host, &l);
+	dp.n++;
+	for (i = 0; i < l.count; i++) {
+		strcpy(dp.c[dp.n - 1], l.n[i]);
+		dos_join(&dp, dp.n, canon);
+		if (resolve(data_root, &dp, dp.n, host) == 1 && !there(canon, ud))
+			wo_add_mem(canon);
+	}
+	free(l.n);
+	wo_save();
+}
+
+void dosfs_close_below(const char *dir)
+{
+	const char *c = dosfs_canonical(dir);
+	size_t len = c ? strlen(c) : 0;
+	int i;
+
+	for (i = 0; c && i < DOSFS_HANDLES; i++)
+		if (ft[i].used && !ft[i].device && strncmp(ft[i].canon, c, len) == 0 && ft[i].canon[len] == '\\') {
+			if (ft[i].fp)
+				fclose(ft[i].fp);
+			memset(&ft[i], 0, sizeof ft[i]);
+		}
 }

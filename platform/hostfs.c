@@ -1,4 +1,7 @@
 /* replaces nothing: host file system helpers (hostfs.h). */
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+#define _DARWIN_C_SOURCE        /* F_FULLFSYNC */
+#endif
 #include "hostfs.h"
 
 #include <stdio.h>
@@ -12,9 +15,11 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <direct.h>
+#include <io.h>
 #define MKDIR(p) _mkdir(p)
 #else
 #include <dirent.h>
+#include <fcntl.h>
 #include <unistd.h>
 #define MKDIR(p) mkdir(p, 0755)
 #endif
@@ -83,6 +88,40 @@ int hostfs_replace(const char *from, const char *to)
 #else
 	return rename(from, to);
 #endif
+}
+
+int hostfs_sync(FILE *f)
+{
+	if (fflush(f) != 0)
+		return -1;
+#ifdef _WIN32
+	return _commit(_fileno(f));
+#else
+#ifdef F_FULLFSYNC
+	if (fcntl(fileno(f), F_FULLFSYNC) == 0)
+		return 0;
+#endif
+	return fsync(fileno(f));
+#endif
+}
+
+void hostfs_sync_dir(const char *dir)
+{
+#ifdef _WIN32
+	(void)dir;
+#else
+	int fd = open(dir, O_RDONLY);
+	if (fd >= 0) {
+		fsync(fd);
+		close(fd);
+	}
+#endif
+}
+
+time_t hostfs_time(const char *path)
+{
+	struct stat st;
+	return stat(path, &st) == 0 ? st.st_mtime : 0;
 }
 
 int hostfs_list(const char *dir, void (*fn)(const char *name, int is_dir, void *ud), void *ud)

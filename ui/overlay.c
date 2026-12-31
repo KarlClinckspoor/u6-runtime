@@ -16,6 +16,7 @@
 #include "settings.h"
 #include "../platform/plat.h"
 #include "../sys/rtfixes.h"
+#include "../sys/savekeep.h"
 #include "../include/rtgame.h"
 
 #include <stdio.h>
@@ -41,6 +42,7 @@ static int open_now, want_open, tab, row = -1;
 static char rec_names[MENU_RECS][64];
 static int nrec;
 static int confirm_new;	/* the New game row was chosen once: the next Enter does it */
+static int confirm_back;	/* the same for the Previous save row */
 static int map_opened;	/* the Open in Cartographer row was chosen: 1 opened, -1 it could not be */
 
 /* colours, found in the game's palette at each draw */
@@ -233,7 +235,7 @@ static int step_stop(const int *stops, int n, int v, int dir)
 
 enum {
 	R_FULLSCREEN, R_SCALE, R_ASPECT, R_INTEGER, R_SOUND, R_VOLUME, R_MUSIC, R_MUSICVOL, R_STARTMENU, R_FOLDER, R_RECORDING,
-	R_JOURNEY, R_GAMESPEED, R_IDLEPACE, R_WAKEKEY, R_MAPLIMIT, R_MAP, R_ATSTART, R_NEWGAME, R_VERSION, R_STATUS, R_SPEED, R_TAKEOVER, R_REC0,
+	R_JOURNEY, R_GAMESPEED, R_IDLEPACE, R_WAKEKEY, R_MAPLIMIT, R_MAP, R_ATSTART, R_BACKUP, R_NEWGAME, R_VERSION, R_STATUS, R_SPEED, R_TAKEOVER, R_REC0,
 	R_ALLFIXES = R_REC0 + MENU_RECS, R_ALLENH, R_FLAG0	/* R_FLAG0 + i: flag i of fixes.h */
 };
 
@@ -350,6 +352,10 @@ static int build_rows(Row *rows)
 				"The game's maps in your browser (a web page), with the Hero's journey of this session, or else of the last.", 1, R_MAP);
 		ROW("Main menu at start", settings.start_menu ? "On" : "Off", rt_game.start_menu_help, 0, R_STARTMENU);
 		ROW("Show this at start", settings.settings_at_start ? "On" : "Off", "Opens this screen before the game starts.", 0, R_ATSTART);
+		if (session_can_start_new_game() && savekeep_time(buf, sizeof buf))
+			ROW("Back to previous save", confirm_back ? "Sure? Enter" : buf, savekeep_unfinished()
+				? "Your last save was cut short, so it may be broken. Enter, twice: back to the complete save before it."
+				: "The save before your last one. What you did since is lost; the save it replaces goes to backups/.", 1, R_BACKUP);
 		if (session_can_start_new_game())
 			ROW("New game", confirm_new ? "Sure? Enter" : ">", "Starts over from the game folder's saved game (a new character if it has none). Yours goes to backups/.", 1, R_NEWGAME);
 		break;
@@ -387,6 +393,8 @@ static void change(Row *r, int dir)
 	int i;
 	if (r->id != R_NEWGAME)
 		confirm_new = 0;
+	if (r->id != R_BACKUP)
+		confirm_back = 0;
 	switch (r->id) {
 	case R_FULLSCREEN: settings.fullscreen = !settings.fullscreen; break;
 	case R_SCALE: settings.scale += dir ? dir : 1; if (settings.scale > 8) settings.scale = 1; if (settings.scale < 1) settings.scale = 8; break;
@@ -417,6 +425,14 @@ static void change(Row *r, int dir)
 			return;
 		}
 		session_new_game();
+		return;
+	case R_BACKUP:
+		if (!confirm_back) {
+			confirm_back = 1;
+			return;
+		}
+		confirm_back = 0;
+		session_previous_save();
 		return;
 	case R_TAKEOVER:
 		session_take_over();
@@ -556,7 +572,7 @@ static void handle_key(int key)
 	if (row >= n)	/* the rows can become fewer while one is selected (a replay ends) */
 		row = n - 1;
 	if (scan != 0x1C)
-		confirm_new = map_opened = 0;
+		confirm_new = confirm_back = map_opened = 0;
 	switch (scan) {
 	case 0x01:	/* Esc */
 		open_now = 0;
@@ -593,7 +609,7 @@ static void handle_click(int16_t mx, int16_t my)
 	Row rows[MAX_ROWS];
 	int n = build_rows(rows), i, x = 4;
 	if (my < 36 - 2)	/* off the rows: "Sure?" is asked again */
-		confirm_new = 0;
+		confirm_new = confirm_back = 0;
 	if (my >= 16 && my < 28) {
 		for (i = 0; i < NTABS; i++) {
 			int w = tab_width(i);
@@ -621,7 +637,7 @@ void overlay_run_modal(void)
 {
 	uint16_t prev_buttons = 0xffff;
 	open_now = 1;
-	confirm_new = 0;
+	confirm_new = confirm_back = 0;
 	want_open = 0;
 	plat_clock_pause(1);
 	plat_video_dirty();
@@ -648,6 +664,26 @@ void overlay_run_modal(void)
 	open_now = 0;
 	plat_clock_pause(0);
 	plat_video_dirty();
+}
+
+int overlay_show_backup(void)
+{
+	Row rows[MAX_ROWS];
+	int n, i;
+	if (!savekeep_unfinished() || !savekeep_time(0, 0))
+		return 0;
+	tab = TAB_GAME;
+	n = build_rows(rows);
+	for (i = 0; i < n; i++)
+		if (rows[i].id == R_BACKUP)
+			row = i;
+	return 1;
+}
+
+void overlay_check_save(void)
+{
+	if (savekeep_failed_now() && overlay_show_backup())
+		want_open = 1;
 }
 
 void overlay_pump_hook(void)

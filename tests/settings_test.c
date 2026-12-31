@@ -56,6 +56,12 @@ static int can_new, new_games;
 int session_can_start_new_game(void) { return can_new; }
 void session_new_game(void) { new_games++; }
 
+static int have_backup, half_saved, saves_failed, went_back;
+int savekeep_time(char *when, size_t size) { if (have_backup && when) snprintf(when, size, "Dec 31, 14:05"); return have_backup; }
+int savekeep_unfinished(void) { return half_saved; }
+int savekeep_failed_now(void) { int r = saves_failed; saves_failed = 0; return r; }
+void session_previous_save(void) { went_back++; }
+
 static int bad;
 #define CHECK(c, ...) do { if (!(c)) { bad++; printf("FAILED line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
 
@@ -275,6 +281,50 @@ static void test_new_game(void)
 	can_new = confirm_new = 0;
 }
 
+/* Back to previous save: only with a backup and in the player's own game, asked twice as New game is, and
+ * the row the screen opens on after a save that was cut short */
+static void test_previous_save(void)
+{
+	Row *r;
+	can_new = 1;
+	CHECK(!find_row(TAB_GAME, R_BACKUP), "a row with no backup");
+	half_saved = 1;
+	CHECK(!overlay_show_backup(), "the screen opens with no backup to offer");
+	have_backup = 1;
+	can_new = 0;
+	CHECK(!find_row(TAB_GAME, R_BACKUP), "a row in a replay");
+	can_new = 1;
+	half_saved = 0;
+	r = find_row(TAB_GAME, R_BACKUP);
+	CHECK(r && !strcmp(r->value, "Dec 31, 14:05") && strstr(r->help, "before your last one"), "its row");
+	CHECK(!overlay_show_backup(), "the screen opens after a whole save");
+	handle_key(0x1C0D);
+	CHECK(!went_back && !strcmp(find_row(TAB_GAME, R_BACKUP)->value, "Sure? Enter"), "it does not ask");
+	handle_key(0x4800);
+	handle_key(0x5000);
+	handle_key(0x1C0D);
+	CHECK(!went_back, "it does not ask again after another row");
+	find_row(TAB_GAME, R_NEWGAME);
+	handle_key(0x1C0D);
+	find_row(TAB_GAME, R_BACKUP);
+	handle_key(0x1C0D);
+	CHECK(!went_back && !new_games, "New game's answer is taken for this row's");
+	handle_key(0x1C0D);
+	CHECK(went_back == 1, "Enter twice: %d", went_back);
+	half_saved = 1;
+	tab = TAB_SOUND;
+	row = -1;
+	CHECK(overlay_show_backup() && tab == TAB_GAME, "the screen's tab after half a save");
+	r = find_row(TAB_GAME, R_BACKUP);
+	CHECK(r && strstr(r->help, "cut short") && strlen(r->help) <= 114, "its help after half a save");
+	overlay_check_save();
+	CHECK(!want_open, "the screen opens with no save that failed now");
+	saves_failed = 1;
+	overlay_check_save();
+	CHECK(want_open, "the screen does not open after a save that failed");
+	want_open = can_new = have_backup = half_saved = 0;
+}
+
 #ifndef _WIN32
 #include <signal.h>
 #include <sys/resource.h>
@@ -434,6 +484,8 @@ int main(int argc, char **argv)
 	test_sliders(home);
 	test_version(home);
 	test_new_game();
+	new_games = 0;
+	test_previous_save();
 #ifndef _WIN32
 	test_full_disk(home);
 #endif

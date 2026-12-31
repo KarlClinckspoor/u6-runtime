@@ -29,6 +29,10 @@ typedef struct RtGame {
 	const char *map_limit_help;  /* the Map animation limit slider: settings.map_limit, map-limit= */
 	const char *version;         /* the port's version, as the settings screen's Version row (Display tab)
 	                              * shows it, at most 15 characters; 0: no such row */
+	/* the backup of the saved game (sys/savekeep.h): what a whole SAVEGAME\\OBJLIST looks like. 0:
+	 * the game keeps none, and the settings screen has no such row */
+	int save_size;               /* its size at least */
+	int save_mark;               /* the byte of it that is not 0 once there is a character */
 } RtGame;
 
 extern const RtGame rt_game;

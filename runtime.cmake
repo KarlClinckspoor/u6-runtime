@@ -30,6 +30,7 @@ endif()
 add_library(rt OBJECT
 	${RT_DIR}/sys/dosmem.c
 	${RT_DIR}/sys/dosfs.c
+	${RT_DIR}/sys/savekeep.c
 	${RT_DIR}/sys/borland.c
 	${RT_DIR}/sys/rtfixes.c
 	${RT_DIR}/ui/settings.c
