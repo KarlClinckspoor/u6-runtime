@@ -43,3 +43,10 @@ if pkg-config --exists sdl2 2>/dev/null; then
 else
 	echo "window_test: not run (no SDL2)"
 fi
+# the check for an order C leaves open (tools/argorder.py), on lines it must report and lines it must not
+if command -v clang > /dev/null && command -v cmake > /dev/null && command -v python3 > /dev/null; then
+	python3 "$rt/tools/argorder.py" --port "$here/argorder" --list "$rt/tests/argorder.txt" > "$tmp/argorder" || :
+	sed -n 's/^runtime\/tests\/argorder\/a\.c:\([0-9]*\): .*/\1/p' "$tmp/argorder" | sort -n > "$tmp/found"
+	grep -n BAD "$here/argorder/a.c" | sed '1d;s/:.*//' > "$tmp/wanted"
+	diff "$tmp/wanted" "$tmp/found" && echo "argorder: ok"
+fi

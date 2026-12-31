@@ -1,0 +1,9 @@
+# Where the order of evaluation does not matter: tools/argorder.py reads this (its own help has the format).
+function | dosmem_init | makes the DOS memory at the first use, the same whoever comes first
+function | foreign_window | a pointer outside the DOS memory gets a segment at its first use; no recording or saved game holds that number
+exhume/runtime/replay/replay.c | snd_push | snd_hist[snd_nhist++] = *r | r is the run just heard, never the counter
+exhume/runtime/replay/replay.c | snd_next | (uint32)get_word(S_SOUND) * snd_k | get_word reads the recording; snd_k was set the line before
+exhume/runtime/replay/replay.c | rp_time | trace(S_TIME, t_now, CALLER_CS, CALLER_IP) | the caller's address is looked at, nothing is changed
+runtime/platform/hostfs.c | copy_one | c->err |= hostfs_copy_tree(f, t) != 0 | the copy of a folder inside has its own err
+runtime/platform/hostfs.c | copy_one | c->err |= hostfs_copy_file(f, t) != 0 | the copy of a file does not touch err
+runtime/sys/savekeep.c | make_backup | m.err |= fwrite(end, 1, sizeof end, m.f) != sizeof end || hostfs_sync(m.f) != 0 | writing the file does not touch err
