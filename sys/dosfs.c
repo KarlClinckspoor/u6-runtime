@@ -29,7 +29,7 @@
 
 #define HPATH 1024       /* host paths */
 #define MAXCOMP 32       /* parts of a DOS path */
-#define CANON 400        /* canonical DOS path */
+#define CANON (MAXCOMP * 13)    /* canonical DOS path: each part at its longest, a '\\' or the end after it */
 
 /* ================= host ================= */
 
@@ -155,7 +155,19 @@ static int host_copy(const char *src, const char *dst)
 	fclose(in);
 	if (fclose(out) != 0)
 		err = -1;
+	if (err)
+		remove(dst);    /* half a copy in the overlay would hide the whole original */
 	return err;
+}
+
+/* FROM takes TO's place, which stays whole until then. */
+static int host_replace(const char *from, const char *to)
+{
+#ifdef _WIN32
+	return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING) ? 0 : -1;
+#else
+	return rename(from, to);
+#endif
 }
 
 /* out = dir/name; out may be dir. */
@@ -306,18 +318,29 @@ static void ensure_init(void)
 		dosfs_init(0, 0);
 }
 
+/* The list goes to a new file first: were the old one cut short (a full disk, a crash), every file
+ * the game deleted would be back at the next start. */
 static void wo_save(void)
 {
-	FILE *f = fopen(wo_file, "w");
-	int i;
+	char tmp[HPATH + 8];
+	FILE *f;
+	int i, bad;
 
-	if (!f) {
-		plat_log("dosfs: cannot write %s", wo_file);
-		return;
+	snprintf(tmp, sizeof tmp, "%s.new", wo_file);
+	f = fopen(tmp, "w");
+	bad = !f;
+	if (f) {
+		for (i = 0; i < nwo; i++)
+			fprintf(f, "%s\n", wo[i]);
+		bad = ferror(f);
+		if (fclose(f) != 0)
+			bad = 1;
 	}
-	for (i = 0; i < nwo; i++)
-		fprintf(f, "%s\n", wo[i]);
-	fclose(f);
+	if (bad || host_replace(tmp, wo_file) != 0) {
+		plat_log("dosfs: cannot write %s", wo_file);
+		if (f)
+			remove(tmp);
+	}
 }
 
 static int wo_find(const char *canon)
@@ -735,10 +758,17 @@ int dosfs_write(int16_t handle, const void *buf, uint16_t count, uint16_t *done)
 	if (fseek(f->fp, (long)f->pos, SEEK_SET) != 0)
 		return DOSERR_WRITEFAULT;
 	n = fwrite(buf, 1, count, f->fp);
-	if (fflush(f->fp) != 0)
+	if (n != count || fflush(f->fp) != 0) {
+		/* a short count without an error is what DOS gives when the disk is full: 0 here, as the
+		 * host does not say how much of its buffer it wrote. The file is opened again, or the
+		 * buffer would keep the bytes and fail every later call */
+		plat_log("dosfs: cannot write %s (is the disk full?)", f->host);
+		n = 0;
+		fclose(f->fp);
+		f->fp = fopen(f->host, "r+b");
+	} else {
 		clearerr(f->fp);
-	clearerr(f->fp);
-	/* a short count without an error is what DOS gives when the disk is full */
+	}
 	f->pos += (uint32_t)n;
 	*done = (uint16_t)n;
 	return 0;

@@ -2,6 +2,7 @@
 #include "settings.h"
 #include "../include/rtgame.h"
 #include "../sys/rtfixes.h"
+#include "../platform/hostfs.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -93,10 +94,15 @@ int settings_load(const char *home)
 
 void settings_save(void)
 {
+	char tmp[1110];
 	FILE *f;
+	int bad;
 	if (!cfg_path[0])
 		return;
-	f = fopen(cfg_path, "w");
+	/* a new file first, which takes the old one's place when it is whole: a full disk or a crash
+	 * would else leave the next start without the game's folder and the fixes */
+	snprintf(tmp, sizeof tmp, "%s.new", cfg_path);
+	f = fopen(tmp, "w");
 	if (!f)
 		return;
 	fprintf(f, "# %s\n", rt_game.cfg_heading);
@@ -115,5 +121,9 @@ void settings_save(void)
 		fprintf(f, "wake-on-key=%d\n", settings.wake_on_key);
 	/* fixes= (port/sys/fixes.h, docs/port/FIXES.md): none unless the player writes it */
 	fprintf(f, "fixes=%s\nenhance=%s\n", settings.fixes, settings.enhance);
-	fclose(f);
+	bad = ferror(f);
+	if (fclose(f) != 0 || bad || hostfs_replace(tmp, cfg_path) != 0) {
+		fprintf(stderr, "%s: cannot write %s\n", rt_game.name, cfg_path);
+		remove(tmp);
+	}
 }

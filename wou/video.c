@@ -21,6 +21,7 @@
 #include "osi.h"
 #include "plat.h"
 #include "strax.h"
+#include "rtgame.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -202,6 +203,6 @@ void video_close(void)
 		remove(video_tmp);
 		remove(audio_tmp);
 	} else {
-		fprintf(stderr, "se: --video: ffmpeg could not join %s and %s\n", video_tmp, audio_tmp);
+		fprintf(stderr, "%s: --video: ffmpeg could not join %s and %s\n", rt_game.name, video_tmp, audio_tmp);
 	}
 }

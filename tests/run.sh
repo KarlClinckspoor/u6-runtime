@@ -11,7 +11,7 @@ build() {	# NAME [compiler arguments]
 	name=$1
 	shift
 	${CC:-cc} -std=gnu11 -g -Wall -Wextra -Wno-format-truncation -fsigned-char -fwrapv -fsanitize=address,undefined -fno-sanitize-recover=all \
-		-o "$tmp/$name" "$here/settings_test.c" "$rt/ui/settings.c" "$rt/sys/rtfixes.c" "$@"
+		-o "$tmp/$name" "$here/settings_test.c" "$rt/ui/settings.c" "$rt/sys/rtfixes.c" "$rt/platform/hostfs.c" "$@"
 	mkdir "$tmp/$name.home"
 	"$tmp/$name" "$tmp/$name.home" ${PPM:+"$PPM-$name.ppm"} 2>"$tmp/$name.err" || { tail -n 5 "$tmp/$name.err"; exit 1; }
 }
@@ -21,6 +21,11 @@ for g in "$@"; do
 	g=$(cd "$g" && pwd)
 	build "$(basename "$g")" -DGAME_FIXES -I"$rt/sys" -I"$rt" "$g/port/sys/fixes.c"
 done
+# the player's files (files_test.c): the DOS file system and the copies of saved games
+${CC:-cc} -std=gnu11 -g -Wall -Wextra -Wno-format-truncation -fsigned-char -fwrapv -fsanitize=address,undefined -fno-sanitize-recover=all \
+	-o "$tmp/files" "$here/files_test.c" "$rt/sys/dosfs.c" "$rt/platform/hostfs.c"
+mkdir "$tmp/files.home"
+TMPDIR="$tmp" "$tmp/files" "$tmp/files.home"
 # the window (window_test.c), without showing one; WINDOW_DRIVER=x11 on a virtual display tries a real one
 if pkg-config --exists sdl2 2>/dev/null; then
 	${CC:-cc} -std=gnu11 -g -Wall -Wextra -fsigned-char -fwrapv -o "$tmp/window" "$here/window_test.c" "$rt/platform/speaker.c" \

@@ -31,7 +31,7 @@ static int tab_width(int i) { return (int)strlen(tab_names[i]) * 8 + 4; }
 
 /* the rows: at most MAX_ROWS in a tab, VIS_ROWS shown from row `top` (the list scrolls with the
    selected row; the Fixes tab has more than fit above the help) */
-#define MAX_ROWS 32
+#define MAX_ROWS (RT_FLAG_MAX + 1)	/* every flag, and the row that turns them all on or off */
 #define VIS_ROWS 10
 static int top;
 
@@ -373,6 +373,8 @@ static void change(Row *r, int dir)
 {
 	static const int speeds[] = {1, 2, 4, 8, 0};
 	int i;
+	if (r->id != R_NEWGAME)
+		confirm_new = 0;
 	switch (r->id) {
 	case R_FULLSCREEN: settings.fullscreen = !settings.fullscreen; break;
 	case R_SCALE: settings.scale += dir ? dir : 1; if (settings.scale > 8) settings.scale = 1; if (settings.scale < 1) settings.scale = 8; break;
@@ -537,6 +539,8 @@ static void handle_key(int key)
 {
 	Row rows[MAX_ROWS];
 	int n = build_rows(rows), scan = key >> 8;
+	if (row >= n)	/* the rows can become fewer while one is selected (a replay ends) */
+		row = n - 1;
 	if (scan != 0x1C)
 		confirm_new = map_opened = 0;
 	switch (scan) {
@@ -574,6 +578,8 @@ static void handle_click(int16_t mx, int16_t my)
 {
 	Row rows[MAX_ROWS];
 	int n = build_rows(rows), i, x = 4;
+	if (my < 36 - 2)	/* off the rows: "Sure?" is asked again */
+		confirm_new = 0;
 	if (my >= 16 && my < 28) {
 		for (i = 0; i < NTABS; i++) {
 			int w = tab_width(i);
@@ -601,6 +607,7 @@ void overlay_run_modal(void)
 {
 	uint16_t prev_buttons = 0xffff;
 	open_now = 1;
+	confirm_new = 0;
 	want_open = 0;
 	plat_clock_pause(1);
 	plat_video_dirty();

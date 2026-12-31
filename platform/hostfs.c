@@ -64,6 +64,27 @@ int hostfs_mkdirs(const char *path)
 	return hostfs_mkdir(buf);
 }
 
+/* a link to a folder or a file (Windows: a junction too), not what it names */
+static int is_link(const char *path)
+{
+#ifdef _WIN32
+	DWORD a = GetFileAttributesA(path);
+	return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_REPARSE_POINT) && (a & FILE_ATTRIBUTE_DIRECTORY);
+#else
+	struct stat st;
+	return lstat(path, &st) == 0 && S_ISLNK(st.st_mode);
+#endif
+}
+
+int hostfs_replace(const char *from, const char *to)
+{
+#ifdef _WIN32
+	return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING) ? 0 : -1;
+#else
+	return rename(from, to);
+#endif
+}
+
 int hostfs_list(const char *dir, void (*fn)(const char *name, int is_dir, void *ud), void *ud)
 {
 	int n = 0;
@@ -74,7 +95,7 @@ int hostfs_list(const char *dir, void (*fn)(const char *name, int is_dir, void *
 	hostfs_join(pat, sizeof pat, dir, "*");
 	h = FindFirstFileA(pat, &fd);
 	if (h == INVALID_HANDLE_VALUE)
-		return 0;
+		return -1;
 	do {
 		if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, ".."))
 			continue;
@@ -86,7 +107,7 @@ int hostfs_list(const char *dir, void (*fn)(const char *name, int is_dir, void *
 	DIR *d = opendir(dir);
 	struct dirent *e;
 	if (!d)
-		return 0;
+		return -1;
 	while ((e = readdir(d))) {
 		char p[1100];
 		if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
@@ -105,6 +126,7 @@ int hostfs_copy_file(const char *from, const char *to)
 	FILE *a = fopen(from, "rb"), *b;
 	char buf[65536];
 	size_t n;
+	int bad = 0;
 	if (!a)
 		return -1;
 	b = fopen(to, "wb");
@@ -112,10 +134,16 @@ int hostfs_copy_file(const char *from, const char *to)
 		fclose(a);
 		return -1;
 	}
-	while ((n = fread(buf, 1, sizeof buf, a)) > 0)
-		fwrite(buf, 1, n, b);
+	while (!bad && (n = fread(buf, 1, sizeof buf, a)) > 0)
+		bad = fwrite(buf, 1, n, b) != n;
+	if (ferror(a))
+		bad = 1;
 	fclose(a);
-	return fclose(b);
+	if (fclose(b) != 0)
+		bad = 1;
+	if (bad)
+		remove(to);	/* no half copy */
+	return bad ? -1 : 0;
 }
 
 struct copy_ctx { const char *from, *to; int err; };
@@ -127,7 +155,7 @@ static void copy_one(const char *name, int is_dir, void *ud)
 	hostfs_join(f, sizeof f, c->from, name);
 	hostfs_join(t, sizeof t, c->to, name);
 	if (is_dir)
-		c->err |= hostfs_copy_tree(f, t);
+		c->err |= hostfs_copy_tree(f, t) != 0;
 	else
 		c->err |= hostfs_copy_file(f, t) != 0;
 }
@@ -138,9 +166,9 @@ int hostfs_copy_tree(const char *from, const char *to)
 	c.from = from;
 	c.to = to;
 	c.err = 0;
-	hostfs_mkdirs(to);
-	hostfs_list(from, copy_one, &c);
-	return c.err;
+	if (hostfs_mkdirs(to) != 0 || hostfs_list(from, copy_one, &c) < 0)
+		return -1;
+	return c.err ? -1 : 0;
 }
 
 static void remove_one(const char *name, int is_dir, void *ud)
@@ -155,6 +183,13 @@ static void remove_one(const char *name, int is_dir, void *ud)
 
 int hostfs_remove_tree(const char *path)
 {
+	if (is_link(path)) {	/* the link alone: what it names is not this tree's */
+#ifdef _WIN32
+		return _rmdir(path);
+#else
+		return remove(path);
+#endif
+	}
 	hostfs_list(path, remove_one, (void *)path);
 #ifdef _WIN32
 	return _rmdir(path);
@@ -174,11 +209,15 @@ const char *hostfs_temp_dir(const char *prefix)
 		GetTempPathA(sizeof tmp, tmp);
 		base = tmp;
 	}
-	snprintf(path, sizeof path, "%s%s%lu-%d", base, prefix, (unsigned long)GetCurrentProcessId(), counter++);
+	do	/* one a crashed run left behind is not empty */
+		snprintf(path, sizeof path, "%s%s%lu-%d", base, prefix, (unsigned long)GetCurrentProcessId(), counter++);
+	while (hostfs_exists(path));
 #else
 	if (!base)
 		base = "/tmp";
-	snprintf(path, sizeof path, "%s/%s%ld-%d", base, prefix, (long)getpid(), counter++);
+	do
+		snprintf(path, sizeof path, "%s/%s%ld-%d", base, prefix, (long)getpid(), counter++);
+	while (hostfs_exists(path));
 #endif
 	hostfs_mkdirs(path);
 	return path;

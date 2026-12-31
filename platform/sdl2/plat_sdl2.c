@@ -632,6 +632,40 @@ uint32_t plat_real_ms(void) { return SDL_GetTicks(); }
 void plat_sleep_ms(uint32_t ms) { SDL_Delay(ms); }
 
 /* ---- files ---- */
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <shlobj.h>
+
+/* SDL's paths are UTF-8, and fopen and the file calls of the rest of the port take Windows' own code
+ * page: without this, a user whose name has an accent had no home folder, so no settings and no
+ * saved games. A path that code page cannot hold (a name in Chinese on a Western Windows) goes by
+ * its short name, 8.3. */
+static void path_from_sdl(char *out, size_t size, const char *utf8)
+{
+	WCHAR w[1024], s[1024];
+	BOOL lost = FALSE;
+	int n;
+	snprintf(out, size, "%s", utf8);
+	if (GetACP() == CP_UTF8 || !MultiByteToWideChar(CP_UTF8, 0, utf8, -1, w, 1024))
+		return;
+	n = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, w, -1, out, (int)size, NULL, &lost);
+	if (n && !lost)
+		return;
+	n = (int)GetShortPathNameW(w, s, 1024);
+	lost = FALSE;
+	if (n > 0 && n < 1024 && WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, s, -1, out, (int)size, NULL, &lost) && !lost)
+		return;
+	plat_log("the folder %s cannot be named in this Windows' code page (%u): nothing can be saved there; use --home", utf8, GetACP());
+	snprintf(out, size, "%s", utf8);
+}
+#else
+static void path_from_sdl(char *out, size_t size, const char *utf8)
+{
+	snprintf(out, size, "%s", utf8);
+}
+#endif
+
 const char *plat_home_dir(void)
 {
 	static char path[1024];
@@ -640,7 +674,7 @@ const char *plat_home_dir(void)
 		return path;
 	p = SDL_GetPrefPath(NULL, rt_game.pref_dir);
 	if (p) {
-		snprintf(path, sizeof path, "%s", p);
+		path_from_sdl(path, sizeof path, p);
 		SDL_free(p);
 	} else {
 		snprintf(path, sizeof path, "./");
@@ -655,15 +689,12 @@ const char *plat_base_dir(void)
 	if (path[0])
 		return path;
 	p = SDL_GetBasePath();
-	snprintf(path, sizeof path, "%s", p ? p : "./");
+	path_from_sdl(path, sizeof path, p ? p : "./");
 	SDL_free(p);
 	return path;
 }
 
 #ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <shlobj.h>
 const char *plat_choose_folder(const char *title)
 {
 	static char path[MAX_PATH];

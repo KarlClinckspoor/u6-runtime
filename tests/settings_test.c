@@ -51,8 +51,9 @@ int session_replay_speed(void) { return 1; }
 void session_set_replay_speed(int s) { (void)s; }
 static int applied;
 void session_apply_settings(void) { applied++; }
-int session_can_start_new_game(void) { return 0; }
-void session_new_game(void) {}
+static int can_new, new_games;
+int session_can_start_new_game(void) { return can_new; }
+void session_new_game(void) { new_games++; }
 
 static int bad;
 #define CHECK(c, ...) do { if (!(c)) { bad++; printf("FAILED line %d: ", __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
@@ -207,6 +208,61 @@ static void test_sliders(const char *home)
 #endif
 }
 
+/* New game asks "Sure?" and starts only at a second Enter or click on it with nothing in between */
+static void test_new_game(void)
+{
+	Row *r;
+	can_new = 1;
+	confirm_new = new_games = 0;
+	r = find_row(TAB_GAME, R_NEWGAME);
+	CHECK(r != 0, "no New game");
+	handle_key(0x1C0D);
+	CHECK(!new_games && confirm_new, "New game does not ask");
+	handle_key(0x1C0D);
+	CHECK(new_games == 1, "New game confirmed: %d", new_games);
+	confirm_new = new_games = 0;
+	find_row(TAB_GAME, R_NEWGAME);
+	top = row >= VIS_ROWS ? row - VIS_ROWS + 1 : 0;
+	{
+		int16_t y = (int16_t)(36 + (row - top) * 12), other = (int16_t)(y - 12);
+		handle_click(20, y);
+		handle_click(20, other);
+		handle_click(20, y);
+		CHECK(!new_games, "New game starts at one click, after another row's");
+		handle_click(20, 20);	/* a tab, and back */
+		find_row(TAB_GAME, R_NEWGAME);
+		handle_key(0x1C0D);
+		CHECK(!new_games, "New game starts at one Enter, after another tab");
+		handle_click(20, y);
+		CHECK(new_games == 1, "New game confirmed by a click: %d", new_games);
+	}
+	can_new = confirm_new = 0;
+}
+
+#ifndef _WIN32
+#include <signal.h>
+#include <sys/resource.h>
+/* a full disk (here a limit on a file's size): the settings on disk stay as they were */
+static void test_full_disk(const char *home)
+{
+	struct rlimit r, full;
+	uint32_t m;
+	settings_defaults();
+	snprintf(settings.data, sizeof settings.data, "/the/game");
+	settings_save();
+	getrlimit(RLIMIT_FSIZE, &r);
+	full = r;
+	full.rlim_cur = 20;
+	signal(SIGXFSZ, SIG_IGN);
+	settings.volume = 90;
+	setrlimit(RLIMIT_FSIZE, &full);
+	settings_save();
+	setrlimit(RLIMIT_FSIZE, &r);
+	CHECK(restart(home, &m) == 0 && !strcmp(settings.data, "/the/game") && settings.volume == 50,
+		"settings that did not fit on the disk: folder \"%s\", volume %d", settings.data, settings.volume);
+}
+#endif
+
 /* the version's row: the game's text, which no key or click changes; none without one */
 static void test_version(const char *home)
 {
@@ -341,6 +397,10 @@ int main(int argc, char **argv)
 	}
 	test_sliders(home);
 	test_version(home);
+	test_new_game();
+#ifndef _WIN32
+	test_full_disk(home);
+#endif
 
 	printf("%s: %d fixes, %d enhancements, %d lists older versions cut; %s\n", argv[0], rt_fix_count, rt_flag_count - rt_fix_count, cuts,
 		bad ? "FAILED" : "ok");

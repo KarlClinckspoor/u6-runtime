@@ -16,6 +16,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #define SITE "https://karlclinckspoor.github.io/UltimaCartographer/"
 
@@ -86,6 +89,18 @@ int cartographer_open(const char *game, const char *log, const char *page)
 #endif
 	if (!full)
 		return -1;
+#ifdef _WIN32
+	{	/* the browser reads the address as UTF-8, the path is in Windows' code page */
+		WCHAR w[1200];
+		char u[3600];
+		if (MultiByteToWideChar(CP_ACP, 0, full, -1, w, 1200) && WideCharToMultiByte(CP_UTF8, 0, w, -1, u, sizeof u, NULL, NULL)) {
+			free(full);
+			full = _strdup(u);
+			if (!full)
+				return -1;
+		}
+	}
+#endif
 	file_url(url, sizeof url, full);
 	free(full);
 	return plat_open_url(url);
